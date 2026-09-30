@@ -328,7 +328,7 @@ def _(
         apportioned_rounding = apportioned_rounding,
     )
     result = pd.concat([data.pipe(relabel, label_n), pcts], axis=1)
-    chaining.register_panel(result, label_pct, 'percentages', axis=0)
+    state.register_panel(result, label_pct, 'percentages', axis=0)
     return result
 
 
