@@ -358,14 +358,13 @@ def add_pct_change(data, *args, **kwargs) -> Any:
     raise NotImplementedError('No implementation for this type')
 
 
-@add_differences.register
+@add_pct_change.register
 def _(
     data: pd.Series,
     *,
     periods: int = 1,
-    method: DiffMethods = 'pct_change',
     label_n: str = 'n',
-    label_diff: str = 'pct_change',
+    label_pct_change: str = 'pct_change',
     **kwargs,
 ) -> pd.DataFrame:
     """
@@ -377,21 +376,19 @@ def _(
         Input series.
     periods : int
         Number of periods to shift.
-    method : {'diff', 'pct_change'}
-        Differencing method to apply.
     label_n : str
         Label for the original data column.
-    label_diff : str
-        Label for the difference column.
+    label_pct_change : str
+        Label for the percentage change column.
 
     Returns
     -------
     pd.DataFrame
-        Two-column DataFrame with original values and differences.
+        Two-column DataFrame with original values and percentage changes.
     """
-    diffs = as_differences(data, periods=periods, method=method, label_diff=label_diff)
+    diffs = as_differences(data, periods=periods, method='pct_change', label_diff=label_pct_change)
     result = pd.concat([data.pipe(relabel, label_n), diffs], axis=1)
-    state.register_panel(result, label_diff, 'pct_change', axis=0)
+    state.register_panel(result, label_pct_change, 'pct_change', axis=0)
     return result
 
 

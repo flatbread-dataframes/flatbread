@@ -142,6 +142,38 @@ class TestAddDifferences_Series(unittest.TestCase):
         self.assertIsNotNone(panels)
         self.assertIn('n', panels)
 
+    def test_values_are_differences(self):
+        result = diffs.add_differences(self.s)
+        self.assertEqual(list(result.iloc[1:, 1]), [10, 30])
+
+    def test_panel_type_is_differences(self):
+        result = diffs.add_differences(self.s)
+        panels = chaining.get_nested_key(result.attrs, ['flatbread', 'panels'])
+        self.assertEqual(panels['diff']['type'], 'differences')
+
+
+# region add_pct_change Series
+class TestAddPctChange_Series(unittest.TestCase):
+    def setUp(self):
+        self.s = pd.Series([10, 20, 50], index=['a', 'b', 'c'], name='val')
+
+    def test_values_are_pct_change(self):
+        result = diffs.add_pct_change(self.s)
+        self.assertEqual(list(result.iloc[1:, 1]), [1.0, 1.5])
+
+    def test_label(self):
+        result = diffs.add_pct_change(self.s, label_pct_change='growth')
+        self.assertEqual(result.columns[1], ('val', 'growth'))
+
+    def test_panel_type_is_pct_change(self):
+        result = diffs.add_pct_change(self.s)
+        panels = chaining.get_nested_key(result.attrs, ['flatbread', 'panels'])
+        self.assertEqual(panels['pct_change']['type'], 'pct_change')
+
+    def test_accessor(self):
+        result = self.s.pita.add_pct_change(label_pct_change='growth')
+        self.assertEqual(result.columns[1], ('val', 'growth'))
+
 
 # region add_differences DataFrame
 class TestAddDifferences_DataFrame(unittest.TestCase):
