@@ -20,7 +20,7 @@ type DiffMethods = Literal['diff', 'pct_change']
 
 
 # region as diff
-@tooling.inject_defaults(DEFAULTS['transforms']['differences'])
+@tooling.inject_defaults("transforms", "differences")
 @singledispatch
 def as_differences(
     data,
@@ -207,7 +207,7 @@ def _build_diff_panel(
 
 
 # region add diff
-@tooling.inject_defaults(DEFAULTS['transforms']['differences'])
+@tooling.inject_defaults("transforms", "differences")
 @singledispatch
 def add_differences(
     data,
@@ -352,7 +352,7 @@ def _(
 
 
 # region pct_change
-@tooling.inject_defaults(DEFAULTS['transforms']['pct_change'])
+@tooling.inject_defaults("transforms", "pct_change")
 @singledispatch
 def add_pct_change(data, *args, **kwargs) -> Any:
     raise NotImplementedError('No implementation for this type')

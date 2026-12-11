@@ -107,7 +107,7 @@ def resolve_panel_label(label: str, axis: Axis) -> str:
 
 
 # region as pct
-@tooling.inject_defaults(DEFAULTS['transforms']['percentages'])
+@tooling.inject_defaults("transforms", "percentages")
 @singledispatch
 def as_percentages(
     data,
@@ -234,7 +234,7 @@ def _(
 
 
 # region add pct
-@tooling.inject_defaults(DEFAULTS['transforms']['percentages'])
+@tooling.inject_defaults("transforms", "percentages")
 @singledispatch
 def add_percentages(
     data,

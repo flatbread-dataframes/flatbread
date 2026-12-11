@@ -4,7 +4,6 @@ from typing import Literal
 
 import pandas as pd
 
-from flatbread import DEFAULTS
 from flatbread.types import Axis, Level
 import flatbread.transforms.aggregation.aggregation as agg
 import flatbread.tooling as tooling
@@ -13,7 +12,7 @@ import flatbread.transforms.chaining as chaining
 
 
 # region totals
-@tooling.inject_defaults(DEFAULTS['transforms']['totals'])
+@tooling.inject_defaults("transforms", "totals")
 def add_totals(
     data: pd.DataFrame|pd.Series,
     axis: Axis|Literal[2, 'both'] = 2,
@@ -175,7 +174,7 @@ def add_subtotals(
     return result
 
 
-@tooling.inject_defaults(DEFAULTS['transforms']['subtotals'])
+@tooling.inject_defaults("transforms", "subtotals")
 def _add_subtotals(
     data: pd.DataFrame|pd.Series,
     axis: Axis = 0,

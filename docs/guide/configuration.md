@@ -9,7 +9,9 @@ earlier ones:
 3. **Project config** — `.flatbread.json` in or above the working directory
 4. **Runtime overrides** — set in the session with `update_runtime`
 
-The merged result is available as `flatbread.DEFAULTS`.
+The merged result is available as `flatbread.DEFAULTS`. The files are
+read on first use, not on import; every function reads the config when
+it is called, so changes apply to the next call.
 
 ## Config files
 
