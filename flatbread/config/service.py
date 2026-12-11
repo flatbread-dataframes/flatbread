@@ -85,7 +85,9 @@ class ConfigService:
             config = deep_merge(config, json.loads(user_path.read_text()))
             self._sources.append(str(user_path))
 
-        if project_path := find_project_config(self._filename, self._max_levels):
+        # in the home directory the project lookup finds the user config again
+        project_path = find_project_config(self._filename, self._max_levels)
+        if project_path and not (user_path.is_file() and project_path.samefile(user_path)):
             config = deep_merge(config, json.loads(project_path.read_text()))
             self._sources.append(str(project_path))
 

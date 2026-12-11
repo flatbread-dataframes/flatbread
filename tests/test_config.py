@@ -105,6 +105,13 @@ class TestConfigServiceLayers(unittest.TestCase):
         self.write(self.project / FILENAME, {"label": "Project"})
         self.assertEqual(service["label"], "Project")
 
+    def test_user_config_read_once_from_home(self):
+        self.write(self.home / FILENAME, {"label": "User"})
+        os.chdir(self.home)
+        service = self.make_service()
+        self.assertEqual(service["label"], "User")
+        self.assertEqual(service.sources, [str(self.defaults_path), str(self.home / FILENAME)])
+
     def test_get_with_default(self):
         service = self.make_service()
         self.assertIsNone(service.get("missing"))
