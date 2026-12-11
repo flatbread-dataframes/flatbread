@@ -191,6 +191,34 @@ df.pita.get_format_presets()
 # }
 ```
 
+## Using the format resolution elsewhere
+
+The resolution above is also available as functions in
+`flatbread.output.formats`, for packages that render pandas objects
+themselves (such as `flatbread-dataviewer`):
+
+```python
+from flatbread.output.formats import expand_format, expand_formats, resolve_html_formats
+
+explicit = expand_formats(df, {"budget": "currency_eur"})
+explicit["share"] = expand_format(df, "share", "percentage")
+
+columns, index = resolve_html_formats(df, explicit, smart_labels=False)
+```
+
+- `expand_format(data, key, spec)` turns a preset name, output format
+  name or options dict into options for one column or index level, and
+  raises on an unknown name, an unknown key or an incompatible dtype.
+- `expand_formats(data, formats)` does the same for the shapes that
+  `format_columns` accepts, with pattern matching, and returns options
+  per matched key.
+- `resolve_html_formats(data, explicit, smart_labels=True)` returns the
+  options for every column and every index level, in order, going
+  through the steps in [How format resolution works](#how-format-resolution-works).
+  With `smart_labels=False` the column names are not checked against
+  `smart_labels`: useful for arbitrary data, where a column named
+  `diffuse` would otherwise get the `signed_integer` format.
+
 ## HTML and Excel
 
 The same format definitions drive both outputs. The `html_options` dict
