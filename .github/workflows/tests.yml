@@ -1,4 +1,4 @@
-# Runs the test suite against pandas 2 and pandas 3. Also called by publish.yml before a release.
+# Runs the test suite against pandas 2 (oldest supported Python) and pandas 3. Also called by publish.yml before a release.
 name: tests
 
 on:
@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # pandas 3 needs Python 3.11 or newer; 3.10 is the oldest Python flatbread supports
-          - python: "3.10"
+          # 3.12 is the oldest Python flatbread supports (the type statement in differences.py)
+          - python: "3.12"
             pandas: "pandas>=2,<3"
           - python: "3.13"
             pandas: "pandas>=3,<4"
