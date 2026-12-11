@@ -1,4 +1,4 @@
-"""Layered configuration loader with defaults, user, and project-level overrides."""
+"""Layered configuration loader with defaults, user, project and runtime layers."""
 
 from typing import Any
 from pathlib import Path
@@ -6,24 +6,43 @@ import json
 
 
 class ConfigService:
-    def __init__(self):
-        self._config: dict[str, Any] | None = None
+    """
+    Configuration merged from four layers, later layers overriding earlier ones:
+
+    1. package defaults (``defaults_path``)
+    2. user config (``~/<filename>``)
+    3. project config (nearest ``<filename>`` in or above the working directory)
+    4. runtime updates (``update_runtime``)
+
+    The files are read on first access. The runtime layer is kept apart and
+    merged on every read, so ``reload`` rereads the files without losing it.
+
+    Parameters
+    ----------
+    filename : str
+        Name of the user and project config files, e.g. ``.flatbread.json``.
+    defaults_path : Path
+        Path to the package defaults file.
+    max_levels : int, default 5
+        Maximum number of parent directories searched for the project config.
+    """
+
+    def __init__(self, filename: str, defaults_path: Path, max_levels: int = 5):
+        self._filename = filename
+        self._defaults_path = Path(defaults_path)
+        self._max_levels = max_levels
+        self._loaded: dict[str, Any] | None = None
+        self._runtime: dict[str, Any] = {}
         self._sources: list[str] = []
 
     def __repr__(self) -> str:
-        return f"ConfigService(loaded={self._config is not None})"
+        return f"ConfigService(filename={self._filename!r}, loaded={self._loaded is not None})"
 
     def __str__(self) -> str:
-        self._ensure_loaded()  # Force loading for inspection
-
-        sources_info = []
-        for i, source in enumerate(self._sources, 1):
-            name = Path(source).name
-            sources_info.append(f"  {i}. {name}")
-
+        sources = self.sources  # forces loading for inspection
+        sources_info = [f"  {i}. {Path(source).name}" for i, source in enumerate(sources, 1)]
         sources_str = "\n".join(sources_info) if sources_info else "  (none)"
-
-        return f"ConfigService loaded from {len(self._sources)} sources:\n{sources_str}\n\nFinal config: {self._config}"
+        return f"ConfigService loaded from {len(sources)} sources:\n{sources_str}\n\nFinal config: {self.config}"
 
     def __getitem__(self, key):
         return self.config[key]
@@ -34,48 +53,46 @@ class ConfigService:
     @property
     def config(self) -> dict[str, Any]:
         self._ensure_loaded()
-        return self._config
+        return deep_merge(self._loaded, self._runtime)  # type: ignore
 
     @property
     def sources(self) -> list[str]:
-        return self._sources.copy()
+        """Files that were loaded, in merge order, followed by "runtime" when it holds updates."""
+        self._ensure_loaded()
+        return self._sources + (["runtime"] if self._runtime else [])
 
     def reload(self) -> None:
-        self._config = None
+        """Reread the files on next access. Runtime updates are kept."""
+        self._loaded = None
         self._sources = []
 
     def update_runtime(self, updates: dict[str, Any]) -> None:
-        self._ensure_loaded()
-        self._config = deep_merge(
-            self._config, # type: ignore
-            updates,
-        )
+        """Deep merge ``updates`` into the runtime layer."""
+        self._runtime = deep_merge(self._runtime, updates)
+
+    def clear_runtime(self) -> None:
+        """Discard all runtime updates."""
+        self._runtime = {}
 
     def _load_config(self) -> None:
-        self._sources.clear()
+        self._sources = []
 
-        # Start with defaults
-        defaults_path = Path(__file__).parent / "config.defaults.json"
-        config = json.loads(defaults_path.read_text())
-        self._sources.append(str(defaults_path))
+        config = json.loads(self._defaults_path.read_text())
+        self._sources.append(str(self._defaults_path))
 
-        # User config
-        user_path = Path('~/.flatbread.json').expanduser()
-        if user_path.exists():
-            user_config = json.loads(user_path.read_text())
-            config = deep_merge(config, user_config)
+        user_path = Path.home() / self._filename
+        if user_path.is_file():
+            config = deep_merge(config, json.loads(user_path.read_text()))
             self._sources.append(str(user_path))
 
-        # Project config
-        if project_path := find_project_config():
-            project_config = json.loads(project_path.read_text())
-            config = deep_merge(config, project_config)
+        if project_path := find_project_config(self._filename, self._max_levels):
+            config = deep_merge(config, json.loads(project_path.read_text()))
             self._sources.append(str(project_path))
 
-        self._config = config
+        self._loaded = config
 
     def _ensure_loaded(self) -> None:
-        if self._config is None:
+        if self._loaded is None:
             self._load_config()
 
 
@@ -113,12 +130,14 @@ def deep_merge(base: dict[str, Any], update: dict[str, Any]) -> dict:
     return merged
 
 
-def find_project_config(max_levels: int = 5) -> Path|None:
+def find_project_config(filename: str, max_levels: int = 5) -> Path|None:
     """
-    Find project-level .flatbread.json, traversing up from current directory.
+    Find the project-level config file, traversing up from the current directory.
 
     Parameters
     ----------
+    filename : str
+        Name of the config file, e.g. ``.flatbread.json``.
     max_levels : int, default 5
         Maximum number of directory levels to traverse upward
 
@@ -132,7 +151,7 @@ def find_project_config(max_levels: int = 5) -> Path|None:
 
     # Check current directory and up to max_levels parent directories
     for _ in range(max_levels + 1):
-        config_path = current_dir / ".flatbread.json"
+        config_path = current_dir / filename
         if config_path.is_file():
             return config_path
 

@@ -1,15 +1,15 @@
 # Configuration
 
 Flatbread uses a layered configuration system. Settings are resolved by
-merging up to three sources in order, where later sources override
+merging up to four layers in order, where later layers override
 earlier ones:
 
 1. **Package defaults** — built-in `config.defaults.json`
 2. **User config** — `~/.flatbread.json`
 3. **Project config** — `.flatbread.json` in or above the working directory
+4. **Runtime overrides** — set in the session with `update_runtime`
 
-The merged result is available as `flatbread.DEFAULTS` and can be
-further adjusted at runtime.
+The merged result is available as `flatbread.DEFAULTS`.
 
 ## Config files
 
@@ -58,8 +58,10 @@ DEFAULTS.update_runtime({
 })
 ```
 
-This deep-merges into the already-resolved config. The change persists
-for the rest of the session but is not written to disk.
+Runtime overrides are kept as their own layer and deep-merged over the
+files on every read. Repeated calls accumulate. They persist for the rest
+of the session, also across `reload()`, but are not written to disk.
+`DEFAULTS.clear_runtime()` discards them.
 
 ## Inspecting the config
 
@@ -77,9 +79,10 @@ print(DEFAULTS)
 # Final config: { ... }
 ```
 
-`DEFAULTS.sources` returns the list of file paths that were loaded.
-`DEFAULTS.reload()` clears the cached config and reloads from disk on
-next access.
+`DEFAULTS.sources` returns the list of file paths that were loaded,
+followed by `"runtime"` when there are runtime overrides.
+`DEFAULTS.reload()` rereads the files on next access, for example after
+editing `.flatbread.json` during a session. Runtime overrides are kept.
 
 ## Config reference
 
