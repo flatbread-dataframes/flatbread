@@ -1,0 +1,35 @@
+# Runs the test suite against pandas 2 and pandas 3. Also called by publish.yml before a release.
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # pandas 3 needs Python 3.11 or newer; 3.10 is the oldest Python flatbread supports
+          - python: "3.10"
+            pandas: "pandas>=2,<3"
+          - python: "3.13"
+            pandas: "pandas>=3,<4"
+    name: Python ${{ matrix.python }}, ${{ matrix.pandas }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - name: Run the tests
+        run: uv run --isolated --no-project --with-editable . --with "${{ matrix.pandas }}" python -m unittest discover -s tests -t .

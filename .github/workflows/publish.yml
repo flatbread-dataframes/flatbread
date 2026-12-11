@@ -1,0 +1,70 @@
+# Publishes the package to PyPI when a GitHub release with a v* tag is published.
+# PyPI trusts this workflow through trusted publishing (environment "pypi"); no token is stored.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  tests:
+    if: startsWith(github.event.release.tag_name, 'v')
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          enable-cache: false
+      - name: Check that the tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match version $version in pyproject.toml"
+            exit 1
+          fi
+      - run: uv build
+      - name: Smoke test the wheel
+        # loads the packaged config defaults and renders through the packaged template
+        run: |
+          uv run --isolated --no-project --with dist/*.whl python -c '
+          import pandas as pd
+          import flatbread
+          df = pd.DataFrame({"a": [1, 2]}).pita.add_totals()
+          assert df.index[-1] == flatbread.DEFAULTS["transforms"]["totals"]["label"], df
+          html = df.pita._repr_html_()
+          assert "flatbread-table" in html, html
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/flatbread/
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951   # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - run: uv publish
