@@ -53,33 +53,28 @@ class TestDisplayConfigFromDefaults(unittest.TestCase):
 
 # region add_margin_labels
 class TestAddMarginLabels(unittest.TestCase):
+    # one accessor per test: settings live on the accessor, so they apply within a chain;
+    # pandas 3 creates a new accessor on every df.pita access
     def setUp(self):
-        self.df = pd.DataFrame({'a': [1, 2, 3]})
+        self.pita = pd.DataFrame({'a': [1, 2, 3]}).pita
 
     def test_adds_to_existing(self):
-        self.df.pita.set_margin_labels('Totals')
-        self.df.pita.add_margin_labels('Mean')
-        labels = self.df.pita._config.margin_labels
+        labels = self.pita.set_margin_labels('Totals').add_margin_labels('Mean')._config.margin_labels
         self.assertIn('Totals', labels)
         self.assertIn('Mean', labels)
 
     def test_add_multiple(self):
-        self.df.pita.add_margin_labels('Mean', 'Median')
-        labels = self.df.pita._config.margin_labels
+        labels = self.pita.add_margin_labels('Mean', 'Median')._config.margin_labels
         self.assertIn('Mean', labels)
         self.assertIn('Median', labels)
 
     def test_set_replaces_all(self):
-        self.df.pita.add_margin_labels('Mean')
-        self.df.pita.set_margin_labels('Totals')
-        labels = self.df.pita._config.margin_labels
+        labels = self.pita.add_margin_labels('Mean').set_margin_labels('Totals')._config.margin_labels
         self.assertNotIn('Mean', labels)
         self.assertIn('Totals', labels)
 
     def test_returns_self(self):
-        result = self.df.pita.add_margin_labels('Mean')
-        self.assertIs(result, self.df.pita)
-
+        self.assertIs(self.pita.add_margin_labels('Mean'), self.pita)
 
 if __name__ == '__main__':
     unittest.main()

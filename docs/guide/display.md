@@ -8,6 +8,18 @@ Display options can be set from Python using `configure_display` (for
 notebooks) or as HTML attributes on the `<flatbread-table>` tag. Both
 control the same settings.
 
+In Python, display settings apply to the chain they are set in: end the
+chain with them, as in the examples below, and the table renders with
+those settings. They are not stored on the DataFrame: do not rely on a
+later `df.pita` to keep them (from pandas 3, every `df.pita` is a new
+accessor that starts from the defaults). For settings that should apply
+to every table, use
+the [configuration](configuration.md) file or `DEFAULTS.update_runtime`.
+
+```python
+df.pita.add_totals().pita.configure_display(locale="nl-NL", show_hover=True)
+```
+
 ## Section headers
 
 For tables with a MultiIndex, `section-levels` converts one or more
