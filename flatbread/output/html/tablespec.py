@@ -16,6 +16,9 @@ class TableSpecBuilder:
         self._format_options: dict[Any, dict[str, Any] | None] = {}
         # per index level position, set through set_index_format
         self._index_format_options: dict[int, dict[str, Any] | None] = {}
+        # the specs behind the options, for the Excel formats of named formats
+        self._format_specs: dict[Any, ColumnFormat | None] = {}
+        self._index_format_specs: dict[int, ColumnFormat | None] = {}
         self._format_resolver = FormatResolver(self._data)
 
     def build_spec(self) -> dict:
@@ -95,6 +98,7 @@ class TableSpecBuilder:
             If a named format is not compatible with the key's dtype.
         """
         self._format_options[key] = formats.expand_format(self._data, key, format_spec)
+        self._format_specs[key] = format_spec
 
     def set_index_format(self, level: Any, format_spec: ColumnFormat | None) -> None:
         """Set format options for an index level, by position or name.
@@ -113,6 +117,7 @@ class TableSpecBuilder:
         """
         position, options = formats.expand_index_format(self._data, level, format_spec)
         self._index_format_options[position] = options
+        self._index_format_specs[position] = format_spec
 
     def set_formats(self, formats_spec: FormatSpec) -> None:
         """Set formats for columns and/or index levels.
@@ -122,7 +127,46 @@ class TableSpecBuilder:
         formats_spec : str, dict, list or callable
             See ``flatbread.output.formats.expand_formats``.
         """
-        self._format_options.update(formats.expand_formats(self._data, formats_spec))
+        specs = formats.match_formats(self._data, formats_spec)
+        # expand all before storing any: an invalid spec leaves nothing set
+        options = {key: formats.expand_format(self._data, key, spec) for key, spec in specs.items()}
+        self._format_options.update(options)
+        self._format_specs.update(specs)
+
+    def get_excel_formats(self) -> tuple[dict[Any, str], dict[int, str]]:
+        """Excel number formats of the named formats set on this builder.
+
+        Formats set as an options dict have no Excel equivalent and are
+        left out, as are named formats without an ``excel_format``.
+
+        Returns
+        -------
+        tuple[dict, dict]
+            Excel number format per column label, and per index level
+            position. A format set by name for an index level applies to
+            every level with that name; one set by position takes
+            precedence.
+        """
+        def excel_format(spec):
+            if not isinstance(spec, str):
+                return None
+            return self._format_resolver.formats.get(spec, {}).get("excel_format")
+
+        columns: dict[Any, str] = {}
+        index: dict[int, str] = {}
+        names = list(self._data.index.names)
+        for key, spec in self._format_specs.items():
+            if (number_format := excel_format(spec)) is None:
+                continue
+            if key in self._data.columns:
+                columns[key] = number_format
+            for position, name in enumerate(names):
+                if name is not None and name == key:
+                    index[position] = number_format
+        for position, spec in self._index_format_specs.items():
+            if (number_format := excel_format(spec)) is not None:
+                index[position] = number_format
+        return columns, index
 
     def _serialize_to_json(self, data: dict) -> str:
         """Safely serialize data to JSON for JS consumption"""

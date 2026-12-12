@@ -353,6 +353,41 @@ def expand_formats(
         If a list does not have one spec per column, or a spec is invalid
         (see ``expand_format``).
     """
+    return {
+        key: expand_format(data, key, spec)
+        for key, spec in match_formats(data, formats).items()
+    }
+
+
+def match_formats(
+    data: pd.DataFrame | pd.Series,
+    formats: FormatSpec,
+) -> dict[Any, ColumnFormat | None]:
+    """
+    Match a format spec for several columns to the keys it applies to.
+
+    The same as ``expand_formats``, but returns the specs themselves
+    (format names or options dicts) instead of their options, and does
+    not check them.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        Data to match the patterns against.
+    formats : str, dict, list or callable
+        See ``expand_formats``.
+
+    Returns
+    -------
+    dict
+        Format spec per matched column label or index level name. When
+        several patterns match a key, the last one wins.
+
+    Raises
+    ------
+    ValueError
+        If a list does not have one spec per column.
+    """
     data = _as_frame(data)
 
     if isinstance(formats, str):
@@ -377,7 +412,7 @@ def expand_formats(
             if name and is_pattern_match(name, pattern):
                 matches[name] = format_spec
 
-    return {key: expand_format(data, key, spec) for key, spec in matches.items()}
+    return matches
 
 
 def is_pattern_match(key: Any, pattern: Any) -> bool:

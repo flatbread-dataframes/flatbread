@@ -27,6 +27,44 @@ class TestFormatIndex(unittest.TestCase):
         self.assertEqual(spec["index"]["formatOptions"], [PLAIN_INT])
 
 
+class TestExcelFormats(unittest.TestCase):
+    def setUp(self):
+        index = pd.MultiIndex.from_tuples([(2024, 7)], names=["year", None])
+        self.df = pd.DataFrame({"price": [1.5], "year": [2023]}, index=index)
+
+    def builder(self):
+        from flatbread.output.html.tablespec import TableSpecBuilder
+        return TableSpecBuilder(self.df)
+
+    def test_named_formats(self):
+        builder = self.builder()
+        builder.set_format("price", "currency_eur")
+        builder.set_index_format(1, "plain_int")
+        columns, index = builder.get_excel_formats()
+        self.assertEqual(columns, {"price": DEFAULTS["formats"]["currency_eur"]["excel_format"]})
+        self.assertEqual(index, {1: DEFAULTS["formats"]["plain_int"]["excel_format"]})
+
+    def test_options_dicts_left_out(self):
+        builder = self.builder()
+        builder.set_format("price", "currency_eur")
+        builder.set_format("price", {"style": "percent"})
+        self.assertEqual(builder.get_excel_formats(), ({}, {}))
+
+    def test_name_applies_to_column_and_level(self):
+        builder = self.builder()
+        builder.set_formats({"year": "plain_int"})
+        columns, index = builder.get_excel_formats()
+        self.assertEqual(set(columns), {"year"})
+        self.assertEqual(set(index), {0})
+
+    def test_position_over_name(self):
+        builder = self.builder()
+        builder.set_format("year", "plain_int")
+        builder.set_index_format(0, "decimal_1")
+        _, index = builder.get_excel_formats()
+        self.assertEqual(index, {0: DEFAULTS["formats"]["decimal_1"]["excel_format"]})
+
+
 class TestDtypes(unittest.TestCase):
     def test_datetime_index_and_column(self):
         dates = pd.to_datetime(["2024-01-01"])  # datetime64[us] on pandas 3

@@ -95,6 +95,23 @@ own, in `~/.flatbread.json` or a project-level `.flatbread.json`:
 
 ## Applying formats
 
+Formats are set on the accessor, so they apply to the rest of the chain
+they are set in: chain `.format()` with what renders or exports the
+table. Since pandas 3, every `df.pita` creates a new accessor, so a
+format set in a statement of its own is lost:
+
+```python
+# formatted
+df.pita.format("budget", "currency_eur").export_excel("budget.xlsx")
+
+# not formatted: the second df.pita does not know the first
+df.pita.format("budget", "currency_eur")
+df.pita.export_excel("budget.xlsx")
+```
+
+In a notebook, a chain that ends in `.format()` is the cell's output
+and renders with its formats.
+
 ### Single column
 
 Use `.format()` with a format name to format a single column. Here
@@ -228,7 +245,8 @@ number format when exporting via `export_excel`. This means a format
 defined once in your config works consistently across both display
 contexts.
 
-Formats set with `.format()`, `.format_columns()` and `.format_index()`
-apply to the HTML display only. For Excel, pass them to `export_excel`:
-`number_formats` for rows and columns, `index_number_formats` for index
-levels (see [Excel export](display.md#excel-export)).
+Formats set by name with `.format()`, `.format_columns()` and
+`.format_index()` are also exported when `export_excel` is called in the
+same chain. Formats set as an options dict have no Excel equivalent and
+apply to the HTML display only; for those, pass an Excel format string
+to `export_excel` (see [Excel export](display.md#excel-export)).

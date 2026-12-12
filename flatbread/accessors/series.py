@@ -471,7 +471,9 @@ class PitaSeries(PitaDisplayMixin):
         title : str, optional
             Title for the worksheet
         number_formats : dict, optional
-            Custom number formats (overrides auto-detected ones)
+            Custom number formats per row/column pattern: format names from
+            the config or Excel number format strings (overrides
+            auto-detected ones)
         border_specs : dict, optional
             Custom border specifications (merged with margin borders)
         index_number_formats : list or dict, optional
@@ -480,8 +482,16 @@ class PitaSeries(PitaDisplayMixin):
             (overrides auto-detected ones)
         **kwargs
             Additional arguments passed to pandasxl WorksheetManager
+
+        Notes
+        -----
+        Named formats set earlier in the same chain with ``.format``,
+        ``.format_columns`` and ``.format_index`` are exported too, below
+        ``number_formats`` and ``index_number_formats``. Formats set as an
+        options dict apply to the HTML display only.
         """
         from flatbread.output.excel import export_excel
+        explicit_columns, explicit_index = self._table_spec_builder.get_excel_formats()
         return export_excel(
             self._obj,
             filepath,
@@ -489,6 +499,8 @@ class PitaSeries(PitaDisplayMixin):
             number_formats=number_formats,
             border_specs=border_specs,
             index_number_formats=index_number_formats,
+            explicit_number_formats=explicit_columns,
+            explicit_index_formats=explicit_index,
             **kwargs
         )
 
