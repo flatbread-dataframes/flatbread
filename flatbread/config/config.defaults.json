@@ -59,8 +59,9 @@
         }
     },
     "locale": null,
-    "output_formats": {
+    "formats": {
         "percentage": {
+            "dtypes": ["float", "int"],
             "smart_labels": ["pct", "%"],
             "html_options": {
                 "style": "percent",
@@ -70,6 +71,7 @@
             "excel_format": "0.0%"
         },
         "signed_integer": {
+            "dtypes": ["float", "int"],
             "smart_labels": ["diff", "Δ"],
             "html_options": {
                 "signDisplay": "always"
@@ -77,37 +79,14 @@
             "excel_format": "+#,##0;-#,##0"
         },
         "signed_percentage": {
+            "dtypes": ["float", "int"],
             "smart_labels": ["pct_change", "Δ%"],
             "html_options": {
                 "style": "percent",
                 "signDisplay": "always"
             },
             "excel_format": "+0.0%;-0.0%"
-        }
-    },
-    "dtype_mappings": {
-        "object": "str",
-        "string": "str",
-        "bool": "bool",
-        "boolean": "bool",
-        "category": "category",
-        "str": "str",
-        "datetime64[s]": "datetime",
-        "datetime64[ms]": "datetime",
-        "datetime64[us]": "datetime",
-        "datetime64[ns]": "datetime",
-        "float64": "float",
-        "Float64": "float",
-        "int8": "int",
-        "int16": "int",
-        "int32": "int",
-        "int64": "int",
-        "Int8": "int",
-        "Int16": "int",
-        "Int32": "int",
-        "Int64": "int"
-    },
-    "format_presets": {
+        },
         "currency_eur": {
             "dtypes": ["float", "int"],
             "html_options": {
@@ -162,5 +141,27 @@
             },
             "excel_format": "[>=1000000]#,##0.0,,\"M\";[>=1000]#,##0.0,\"K\";0"
         }
+    },
+    "dtype_mappings": {
+        "object": "str",
+        "string": "str",
+        "bool": "bool",
+        "boolean": "bool",
+        "category": "category",
+        "str": "str",
+        "datetime64[s]": "datetime",
+        "datetime64[ms]": "datetime",
+        "datetime64[us]": "datetime",
+        "datetime64[ns]": "datetime",
+        "float64": "float",
+        "Float64": "float",
+        "int8": "int",
+        "int16": "int",
+        "int32": "int",
+        "int64": "int",
+        "Int8": "int",
+        "Int16": "int",
+        "Int32": "int",
+        "Int64": "int"
     }
 }

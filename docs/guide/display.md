@@ -195,5 +195,17 @@ df.pita.export_excel(
 ```
 
 The `number_formats` dict maps row/column labels to Excel format strings.
+Index values get a number format from `index_number_formats`: a list
+with one entry per level, or a dict of level positions or names, with
+format names from the config or Excel format strings. Named levels also
+get the formats flatbread detects, as columns do; unnamed levels only
+through `index_number_formats`:
+
+```python
+df.pita.export_excel("output.xlsx", index_number_formats={0: "plain_int"})
+```
+
+Grouped tables (`group_levels`) leave out the formats of the grouped
+levels, whose values become the group headers.
 The `border_specs` dict specifies which labels should get border
 separators, keyed by `"rows"` and `"columns"`.

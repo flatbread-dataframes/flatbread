@@ -4,7 +4,7 @@ Flatbread automatically formats values for display and export based on
 the type of data in each column. Percentage columns get percentage
 formatting, difference columns show a sign — this works out of the box
 when you use flatbread's transforms. You can also define your own
-format presets and apply formats manually.
+formats and apply formats manually.
 
 ## How format resolution works
 
@@ -16,25 +16,31 @@ for each column through three steps, stopping at the first match:
 2. **Panel metadata** — if the column belongs to a panel created by
    `add_percentages`, `add_differences`, or `add_pct_change`,
    flatbread maps the panel type to a format automatically
-3. **Smart label detection** — column names are checked against
-   `smart_labels` patterns defined in `output_formats`
+3. **Smart label detection** — column names are checked against the
+   `smart_labels` patterns of the formats in the `formats` section
 
 In practice, step 2 handles most cases. If you use `add_percentages`,
 the resulting percentage columns are formatted as percentages without
 any manual intervention. Step 3 catches columns that happen to contain
 keywords like `pct` or `diff` in their name even without panel metadata.
 
-## Output formats
+## Named formats
 
-The `output_formats` section in the [configuration](configuration.md)
-defines format types that flatbread uses internally. Each entry has an
-`html_options` dict (passed to `Intl.NumberFormat` in the browser), an
-`excel_format` string, and `smart_labels` for automatic detection:
+The `formats` section in the [configuration](configuration.md) defines
+named formats. Each entry has an `html_options` dict (passed to
+`Intl.NumberFormat` in the browser) and an `excel_format` string, and
+optionally:
+
+- `dtypes`: the column types the format can be applied to by name. If
+  you apply `currency_eur` to a string column, flatbread raises a
+  `ValueError`. Without `dtypes`, a format applies to any column.
+- `smart_labels`: patterns for automatic detection (step 3 above).
 
 ```json
 {
-    "output_formats": {
+    "formats": {
         "percentage": {
+            "dtypes": ["float", "int"],
             "smart_labels": ["pct", "%"],
             "html_options": {
                 "style": "percent",
@@ -43,38 +49,6 @@ defines format types that flatbread uses internally. Each entry has an
             },
             "excel_format": "0.0%"
         },
-        "signed_integer": {
-            "smart_labels": ["diff", "Δ"],
-            "html_options": {
-                "signDisplay": "always"
-            },
-            "excel_format": "+#,##0;-#,##0"
-        },
-        "signed_percentage": {
-            "smart_labels": ["pct_change", "Δ%"],
-            "html_options": {
-                "style": "percent",
-                "signDisplay": "always"
-            },
-            "excel_format": "+0.0%;-0.0%"
-        }
-    }
-}
-```
-
-These are designed to match flatbread's own panel labels. You can
-override them in your `.flatbread.json` if you need different
-formatting for these types.
-
-## Format presets
-
-Format presets are reusable named formats you can reference by name
-instead of spelling out the full options dict. They're defined in the
-`format_presets` section of the config:
-
-```json
-{
-    "format_presets": {
         "currency_eur": {
             "dtypes": ["float", "int"],
             "html_options": {
@@ -87,31 +61,33 @@ instead of spelling out the full options dict. They're defined in the
 }
 ```
 
-The `dtypes` field restricts which column types the preset can be
-applied to. If you try to apply `currency_eur` to a string column,
-flatbread raises a `ValueError`.
+Flatbread ships with these formats:
 
-You can add your own presets in `~/.flatbread.json` or a project-level
-`.flatbread.json`:
+| name | for |
+|---|---|
+| `percentage` | percentages; also used for `add_percentages` panels |
+| `signed_integer` | differences; also used for `add_differences` panels |
+| `signed_percentage` | relative changes; also used for `add_pct_change` panels |
+| `currency_eur`, `currency_usd` | amounts in euros or dollars |
+| `plain_int` | years, IDs and codes: no thousands separator, no decimals |
+| `decimal_1`, `decimal_2` | a fixed number of decimals |
+| `scientific` | scientific notation |
+| `compact` | 1.2K, 3.4M; in Excel positives only, with K and M suffixes |
+
+`percentage`, `signed_integer` and `signed_percentage` match
+flatbread's own panel labels. You can override any format, or add your
+own, in `~/.flatbread.json` or a project-level `.flatbread.json`:
 
 ```json
 {
-    "format_presets": {
-        "currency_usd": {
+    "formats": {
+        "currency_gbp": {
             "dtypes": ["float", "int"],
             "html_options": {
                 "style": "currency",
-                "currency": "USD"
+                "currency": "GBP"
             },
-            "excel_format": "$#,##0.00"
-        },
-        "compact": {
-            "dtypes": ["float", "int"],
-            "html_options": {
-                "notation": "compact",
-                "maximumFractionDigits": 1
-            },
-            "excel_format": "0.0"
+            "excel_format": "£#,##0.00"
         }
     }
 }
@@ -121,7 +97,7 @@ You can add your own presets in `~/.flatbread.json` or a project-level
 
 ### Single column
 
-Use `.format()` with a preset name to format a single column. Here
+Use `.format()` with a format name to format a single column. Here
 we format a conservation funding table:
 
 ```python
@@ -134,7 +110,7 @@ we format a conservation funding table:
 
 `.format_columns()` applies formats to several columns at once. Pass
 a dict mapping column names (or patterns) to format specs — these can
-be preset names or raw `Intl.NumberFormat` options dicts:
+be format names or raw `Intl.NumberFormat` options dicts:
 
 ```python
 --8<-- "examples/formatting/02_format_columns.py"
@@ -145,7 +121,7 @@ be preset names or raw `Intl.NumberFormat` options dicts:
 The other input shapes for `format_columns`:
 
 ```python
-# A single preset applied to all columns
+# A single format applied to all columns
 df.pita.format_columns("currency_eur")
 
 # A list in column order
@@ -176,19 +152,36 @@ df.pita.format_columns({("Q1", "budget"): "currency_eur"})
 Patterns also match against index level names, so you can format
 index levels the same way.
 
-## Discovering available presets
+### Index levels
 
-Call `get_format_presets()` to see all available presets — both the
-built-in output formats and any user-defined format presets:
+`.format()` and `.format_columns()` find index levels by name, so they
+cannot reach a level without a name. `.format_index()` takes a level
+position or name instead (a name is looked up first, as in pandas):
 
 ```python
-df.pita.get_format_presets()
+# the only level, or the first one
+df.pita.format_index("plain_int")
+
+# the second level of a MultiIndex
+df.pita.format_index({"style": "percent"}, level=1)
+```
+
+A format set with `.format_index()` takes precedence over one set by
+name for the same level.
+
+## Discovering available formats
+
+Call `get_formats()` to see all named formats and their HTML options,
+optionally only those for one dtype:
+
+```python
+df.pita.get_formats()
 # {
 #     'percentage': {'style': 'percent', ...},
 #     'signed_integer': {'signDisplay': 'always'},
-#     'signed_percentage': {'style': 'percent', 'signDisplay': 'always'},
-#     'currency_eur': {'style': 'currency', 'currency': 'EUR'},
+#     ...
 # }
+df.pita.get_formats("int")
 ```
 
 ## Using the format resolution elsewhere
@@ -206,24 +199,36 @@ explicit["share"] = expand_format(df, "share", "percentage")
 columns, index = resolve_html_formats(df, explicit, smart_labels=False)
 ```
 
-- `expand_format(data, key, spec)` turns a preset name, output format
-  name or options dict into options for one column or index level, and
-  raises on an unknown name, an unknown key or an incompatible dtype.
+- `expand_format(data, key, spec)` turns a format name or options dict
+  into options for one column or index level, and raises on an unknown
+  name, an unknown key or an incompatible dtype.
+- `expand_index_format(data, level, spec)` does the same for an index
+  level by position or name, and returns the level position with the
+  options.
 - `expand_formats(data, formats)` does the same for the shapes that
   `format_columns` accepts, with pattern matching, and returns options
   per matched key.
-- `resolve_html_formats(data, explicit, smart_labels=True)` returns the
+- `resolve_html_formats(data, explicit, smart_labels=True, explicit_index=None)`
+  returns the
   options for every column and every index level, in order, going
   through the steps in [How format resolution works](#how-format-resolution-works).
   With `smart_labels=False` the column names are not checked against
   `smart_labels`: useful for arbitrary data, where a column named
   `diffuse` would otherwise get the `signed_integer` format.
+  `explicit_index` holds options per index level position, as
+  `expand_index_format` returns them, and takes precedence over
+  `explicit` for index levels.
 
 ## HTML and Excel
 
 The same format definitions drive both outputs. The `html_options` dict
 is passed to `Intl.NumberFormat` in the `flatbread-table` viewer for
 browser rendering. The `excel_format` string is applied as the cell
-number format when exporting via `export_excel`. This means a preset
+number format when exporting via `export_excel`. This means a format
 defined once in your config works consistently across both display
 contexts.
+
+Formats set with `.format()`, `.format_columns()` and `.format_index()`
+apply to the HTML display only. For Excel, pass them to `export_excel`:
+`number_formats` for rows and columns, `index_number_formats` for index
+levels (see [Excel export](display.md#excel-export)).

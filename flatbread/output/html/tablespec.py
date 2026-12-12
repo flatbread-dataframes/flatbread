@@ -85,14 +85,14 @@ class TableSpecBuilder:
         key : Any
             Column name or index level name to format.
         format_spec : str | dict
-            Either a preset name (e.g. 'currency_eur') or format options dict.
+            Either a format name (e.g. 'currency_eur') or format options dict.
 
         Raises
         ------
         KeyError
             If key matches neither a column nor an index level name.
         ValueError
-            If a preset is not compatible with the key's dtype.
+            If a named format is not compatible with the key's dtype.
         """
         self._format_options[key] = formats.expand_format(self._data, key, format_spec)
 
@@ -104,7 +104,7 @@ class TableSpecBuilder:
         level : Any
             Level name or position; reaches levels without a name.
         format_spec : str | dict | None
-            Either a preset name (e.g. 'currency_eur') or format options dict.
+            Either a format name (e.g. 'currency_eur') or format options dict.
 
         Raises
         ------

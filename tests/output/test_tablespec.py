@@ -6,7 +6,7 @@ import flatbread
 from flatbread import DEFAULTS
 
 
-PLAIN_INT = DEFAULTS["format_presets"]["plain_int"]["html_options"]
+PLAIN_INT = DEFAULTS["formats"]["plain_int"]["html_options"]
 
 
 class TestFormatIndex(unittest.TestCase):

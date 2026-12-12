@@ -66,5 +66,5 @@ started examples use the `add_*` form. Both are covered in detail in the
 - [Aggregation](guide/aggregation.md) — totals, subtotals, custom aggregations, sorting
 - [Panels](guide/panels.md) — percentages, differences, percentage change, interleaving
 - [Configuration](guide/configuration.md) — config files, layering, runtime overrides
-- [Formatting](guide/formatting.md) — format presets, manual formatting, pattern matching
+- [Formatting](guide/formatting.md) — named formats, manual formatting, pattern matching
 - [Display & Export](guide/display.md) — table styling, Excel export

@@ -128,8 +128,7 @@ The full default configuration:
         }
     },
     "locale": null,
-    "output_formats": { ... },
-    "format_presets": { ... },
+    "formats": { ... },
     "dtype_mappings": { ... }
 }
 ```
@@ -148,5 +147,4 @@ panel labels based on the axis parameter. When you call
 `add_percentages(axis=0)`, the percentage column label becomes `pct_col`
 (the configured `label_pct` plus the axis 0 suffix).
 
-The `output_formats`, `format_presets`, and `dtype_mappings` sections
-are covered in the [Formatting](formatting.md) guide.
+The `formats` and `dtype_mappings` sections are covered in the [Formatting](formatting.md) guide.

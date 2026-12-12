@@ -528,6 +528,7 @@ class PitaFrame(PitaDisplayMixin):
         title: str | None = None,
         number_formats: dict | None = None,
         border_specs: dict | None = None,
+        index_number_formats: list | dict | None = None,
         **kwargs
     ) -> None:
         """
@@ -543,6 +544,10 @@ class PitaFrame(PitaDisplayMixin):
             Custom number formats (overrides auto-detected ones)
         border_specs : dict, optional
             Custom border specifications (merged with margin borders)
+        index_number_formats : list or dict, optional
+            Number formats per index level, by level name or position:
+            format names from the config or Excel number format strings
+            (overrides auto-detected ones)
         **kwargs
             Additional arguments passed to pandasxl WorksheetManager
         """
@@ -553,6 +558,7 @@ class PitaFrame(PitaDisplayMixin):
             title=title,
             number_formats=number_formats,
             border_specs=border_specs,
+            index_number_formats=index_number_formats,
             **kwargs
         )
 

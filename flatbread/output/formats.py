@@ -21,8 +21,7 @@ class FormatResolver:
     def __init__(self, data: pd.DataFrame, smart_labels: bool = True):
         self.data = data
         self.smart_labels = smart_labels
-        self.output_formats: dict = DEFAULTS.get('output_formats', {}) # type: ignore
-        self.format_presets: dict = DEFAULTS.get('format_presets', {}) # type: ignore
+        self.formats: dict = DEFAULTS.get('formats', {}) # type: ignore
         self.dtype_mappings: dict = DEFAULTS.get('dtype_mappings', {}) # type: ignore
 
     def resolve_formats(self) -> dict[Any, str]:
@@ -39,34 +38,12 @@ class FormatResolver:
     def get_html_format(self, column) -> dict[str, Any] | None:
         """Get HTML-specific format options for a column"""
         format_type = self._resolve_format_type(column)
-        if not format_type:
-            return None
-
-        # Check output_formats first
-        if format_type in self.output_formats:
-            return self.output_formats[format_type].get('html_options')
-
-        # Check format_presets
-        if format_type in self.format_presets:
-            return self.format_presets[format_type].get('html_options')
-
-        return None
+        return self.formats.get(format_type, {}).get('html_options')
 
     def get_excel_format(self, column) -> str | None:
         """Get Excel-specific format string for a column"""
         format_type = self._resolve_format_type(column)
-        if not format_type:
-            return None
-
-        # Check output_formats first
-        if format_type in self.output_formats:
-            return self.output_formats[format_type].get('excel_format')
-
-        # Check format_presets
-        if format_type in self.format_presets:
-            return self.format_presets[format_type].get('excel_format')
-
-        return None
+        return self.formats.get(format_type, {}).get('excel_format')
 
     def _resolve_format_type(self, column) -> str | None:
         # 1. Explicit format metadata (highest priority)
@@ -94,7 +71,7 @@ class FormatResolver:
         column_text = self._get_column_text(column)
         best_match = None
         best_length = 0
-        for format_type, format_config in self.output_formats.items():
+        for format_type, format_config in self.formats.items():
             smart_labels = format_config.get('smart_labels', [])
             for label in smart_labels:
                 if label in column_text and len(label) > best_length:
@@ -152,7 +129,7 @@ def resolve_html_formats(
     2. explicit format metadata in ``attrs["flatbread"]["formats"]``
     3. panel metadata in ``attrs["flatbread"]["panels"]``
     4. smart labels: the column name matched against ``smart_labels`` in
-       ``output_formats`` (skipped when ``smart_labels`` is False)
+       ``formats`` (skipped when ``smart_labels`` is False)
 
     Parameters
     ----------
@@ -206,7 +183,7 @@ def expand_format(
     key : Any
         Column label or index level name.
     format_spec : str | dict | None
-        A preset or output format name, or an options dict (returned as is).
+        A format name from the config, or an options dict (returned as is).
 
     Returns
     -------
@@ -219,7 +196,7 @@ def expand_format(
         If ``format_spec`` is a name and key matches neither a column nor
         an index level name.
     ValueError
-        If the name is unknown, or the preset is not compatible with the
+        If the name is unknown, or the format is not compatible with the
         dtype of key.
     """
     if not isinstance(format_spec, str):
@@ -227,7 +204,7 @@ def expand_format(
 
     data = _as_frame(data)
     resolver = FormatResolver(data)
-    # also checks that key exists, for presets and output formats alike
+    # also checks that key exists
     dtype = _key_dtype(data, key, resolver.dtype_mappings)
     return _expand_named(resolver, format_spec, key, dtype)
 
@@ -250,7 +227,7 @@ def expand_index_format(
     level : int | Hashable
         Level name or position (see ``index_level_position``).
     format_spec : str | dict | None
-        A preset or output format name, or an options dict (returned as is).
+        A format name from the config, or an options dict (returned as is).
 
     Returns
     -------
@@ -328,26 +305,21 @@ def _expand_named(
     key: Any,
     dtype: str,
 ) -> dict[str, Any]:
-    """html_options of a preset or output format, checking preset dtypes."""
-    if format_spec in resolver.format_presets:
-        preset = resolver.format_presets[format_spec]
-        allowed_dtypes = preset.get("dtypes", ["float", "int"])
-        if dtype in allowed_dtypes:
-            return preset.get("html_options", {})
+    """html_options of a named format, checking its dtypes if it lists any."""
+    if format_spec not in resolver.formats:
         raise ValueError(
-            f"Preset '{format_spec}' is not compatible with '{key}' "
-            f"of dtype '{dtype}'. "
-            f"This preset supports: {', '.join(allowed_dtypes)}"
+            f"Unknown format '{format_spec}'. "
+            f"Available options: {', '.join(resolver.formats)}"
         )
-
-    if format_spec in resolver.output_formats:
-        return resolver.output_formats[format_spec].get("html_options", {})
-
-    available = [*resolver.format_presets, *resolver.output_formats]
-    raise ValueError(
-        f"Unknown format '{format_spec}'. "
-        f"Available options: {', '.join(available)}"
-    )
+    config = resolver.formats[format_spec]
+    allowed_dtypes = config.get("dtypes")
+    if allowed_dtypes is not None and dtype not in allowed_dtypes:
+        raise ValueError(
+            f"Format '{format_spec}' is not compatible with '{key}' "
+            f"of dtype '{dtype}'. "
+            f"This format supports: {', '.join(allowed_dtypes)}"
+        )
+    return config.get("html_options", {})
 
 
 def expand_formats(

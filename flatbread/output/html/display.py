@@ -317,7 +317,7 @@ class PitaDisplayMixin:
         key : str
             Column name or index level name to format.
         format_spec : str | dict
-            Either a preset name (e.g. 'currency') or format options dict.
+            Either a format name (e.g. 'currency_eur') or format options dict.
         """
         self._table_spec_builder.set_format(key, format_spec)
         return self
@@ -335,7 +335,7 @@ class PitaDisplayMixin:
         Parameters
         ----------
         format_spec : str | dict | None
-            Either a preset name (e.g. 'plain_int') or format options dict.
+            Either a format name (e.g. 'plain_int') or format options dict.
             None falls back to the formats set by name and the metadata.
         level : Any, default 0
             Level name or position. A name is looked up first, as in pandas.
@@ -353,28 +353,28 @@ class PitaDisplayMixin:
         self._table_spec_builder.set_formats(formats)
         return self
 
-    def get_format_presets(self, dtype: str | None = None) -> dict[str, dict]:
-        """Get available format presets, optionally filtered by dtype"""
-        # Use format resolver instead of importing constants
+    def get_formats(self, dtype: str | None = None) -> dict[str, dict]:
+        """
+        Get the named formats from the config, and their HTML options.
+
+        Parameters
+        ----------
+        dtype : str, optional
+            Simplified dtype, e.g. "int", "float" or "datetime". Only
+            formats that list it in their ``dtypes``, or list no dtypes,
+            are returned.
+
+        Returns
+        -------
+        dict[str, dict]
+            ``html_options`` per format name.
+        """
         resolver = self._table_spec_builder._format_resolver
-
-        # Combine output formats and format presets
-        all_presets = {}
-
-        # Add output formats (these are always available)
-        for name, config in resolver.output_formats.items():
-            all_presets[name] = config.get("html_options", {})
-
-        # Add user-defined format presets
-        for name, config in resolver.format_presets.items():
-            all_presets[name] = config.get("html_options", {})
-
-        # Filter by dtype if specified (simplified logic)
-        if dtype:
-            # Could add dtype filtering logic here if needed
-            pass
-
-        return all_presets
+        return {
+            name: config.get("html_options", {})
+            for name, config in resolver.formats.items()
+            if dtype is None or dtype in config.get("dtypes", [dtype])
+        }
 
     def _repr_html_(self) -> str:
         """Generate HTML representation for Jupyter display"""

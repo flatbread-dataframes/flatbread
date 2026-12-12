@@ -15,10 +15,10 @@ from flatbread.output.formats import (
 )
 
 
-PERCENTAGE = DEFAULTS["output_formats"]["percentage"]["html_options"]
-SIGNED = DEFAULTS["output_formats"]["signed_integer"]["html_options"]
-EUR = DEFAULTS["format_presets"]["currency_eur"]["html_options"]
-PLAIN_INT = DEFAULTS["format_presets"]["plain_int"]["html_options"]
+PERCENTAGE = DEFAULTS["formats"]["percentage"]["html_options"]
+SIGNED = DEFAULTS["formats"]["signed_integer"]["html_options"]
+EUR = DEFAULTS["formats"]["currency_eur"]["html_options"]
+PLAIN_INT = DEFAULTS["formats"]["plain_int"]["html_options"]
 
 
 def make_df():
