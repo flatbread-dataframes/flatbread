@@ -475,13 +475,16 @@ class PitaSeries(PitaDisplayMixin):
             the config or Excel number format strings (overrides
             auto-detected ones)
         border_specs : dict, optional
-            Custom border specifications (merged with margin borders)
+            Custom border specifications, added to the margin borders
         index_number_formats : list or dict, optional
             Number formats per index level, by level name or position:
             format names from the config or Excel number format strings
             (overrides auto-detected ones)
         **kwargs
-            Additional arguments passed to pandasxl WorksheetManager
+            Additional arguments passed to flatbreadxl's
+            ``WorksheetManager.add_table``, such as ``group_levels``, or
+            ``na_rep`` (the value written for missing values; defaults to
+            ``na_rep`` in the config, or an empty cell)
 
         Notes
         -----

@@ -1,3 +1,5 @@
+import importlib.metadata
+import re
 from collections.abc import Hashable
 from functools import singledispatch
 from pathlib import Path
@@ -11,6 +13,9 @@ from flatbread.output.formats import FormatResolver, index_level_position
 
 IndexNumberFormats = list[str | None] | dict[int | Hashable, str | None]
 NumberFormatPairs = dict[Any, str | None] | list[tuple[Any, str | None]]
+
+# the oldest flatbreadxl with index_number_formats and na_rep
+MIN_FLATBREADXL = (0, 2, 0)
 
 
 def _get_auto_number_formats(df: pd.DataFrame) -> dict[str, str]:
@@ -166,6 +171,89 @@ def _get_index_number_formats(
     return formats
 
 
+def _get_border_specs(
+    df: pd.DataFrame,
+    border_specs: Any | None = None,
+) -> dict[str, list]:
+    """Border specs for rows and columns: the margin borders plus ``border_specs``.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        DataFrame to detect margin labels in.
+    border_specs : Any, optional
+        In any form flatbread-xl takes: a pattern or list of patterns for
+        rows and columns, a dict whose keys are such patterns, or a dict
+        with "rows" and/or "columns", each a pattern or list of patterns.
+
+    Returns
+    -------
+    dict[str, list]
+        Patterns for "rows" and for "columns": the detected margin labels,
+        followed by the patterns of ``border_specs`` not among them.
+    """
+    specs = _get_auto_border_specs(df)
+    if border_specs is None:
+        return specs
+
+    if isinstance(border_specs, dict) and ("rows" in border_specs or "columns" in border_specs):
+        user = {axis: border_specs.get(axis) for axis in ("rows", "columns")}
+    elif isinstance(border_specs, dict):
+        user = dict.fromkeys(("rows", "columns"), list(border_specs))
+    else:
+        user = dict.fromkeys(("rows", "columns"), border_specs)
+
+    for axis, patterns in user.items():
+        if patterns is None:
+            continue
+        for pattern in patterns if isinstance(patterns, list) else [patterns]:
+            if pattern not in specs[axis]:
+                specs[axis].append(pattern)
+    return specs
+
+
+def _strip_timezones(index: pd.Index) -> pd.Index:
+    """The index with the time zone removed from each level that has one.
+
+    Excel has no time zones: the local times are kept.
+    """
+    def strip(values: pd.Index) -> pd.Index:
+        if isinstance(values.dtype, pd.DatetimeTZDtype):
+            return values.tz_localize(None)
+        return values
+
+    if not isinstance(index, pd.MultiIndex):
+        return strip(index)
+    levels = [index.get_level_values(level) for level in range(index.nlevels)]
+    if not any(isinstance(level.dtype, pd.DatetimeTZDtype) for level in levels):
+        return index
+    return pd.MultiIndex.from_arrays([strip(level) for level in levels], names=index.names)
+
+
+def _import_worksheet_manager():
+    """flatbreadxl's WorksheetManager; raises if flatbreadxl is missing or too old."""
+    try:
+        from flatbreadxl.worksheet import WorksheetManager
+    except ImportError:
+        raise ImportError(
+            "flatbreadxl is required for Excel export. "
+            "Install it with: pip install flatbreadxl"
+        )
+    try:
+        version = importlib.metadata.version("flatbreadxl")
+    except importlib.metadata.PackageNotFoundError:
+        # imported from a source tree without metadata: cannot tell
+        return WorksheetManager
+    found = tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+    if found < MIN_FLATBREADXL:
+        required = ".".join(map(str, MIN_FLATBREADXL))
+        raise ImportError(
+            f"Excel export needs flatbreadxl>={required}, found {version}. "
+            "Upgrade it with: pip install -U flatbreadxl"
+        )
+    return WorksheetManager
+
+
 def _get_auto_border_specs(df: pd.DataFrame) -> dict[str, list[str]]:
     """Extract border specifications from flatbread margin labels."""
     border_specs = {'rows': [], 'columns': []}
@@ -239,7 +327,7 @@ def _(
         ones); either applied to rows and columns, or split into "rows"
         and "columns"
     border_specs : dict, optional
-        Custom border specifications (merged with margin borders)
+        Custom border specifications, added to the margin borders
     index_number_formats : list or dict, optional
         Number formats per index level, by level name or position: format
         names from the config or Excel number format strings (overrides
@@ -253,25 +341,23 @@ def _(
         ``.format`` and ``.format_index`` on the accessor; overridden by
         ``index_number_formats``
     **kwargs
-        Additional arguments passed to pandasxl WorksheetManager
+        Additional arguments passed to flatbreadxl's
+        ``WorksheetManager.add_table``, such as ``group_levels``, or
+        ``na_rep`` (the value written for missing values; defaults to
+        ``na_rep`` in the config, or an empty cell)
     """
-    try:
-        from flatbreadxl.worksheet import WorksheetManager
-    except ImportError:
-        raise ImportError(
-            "flatbreadxl is required for Excel export. "
-            "Install it with: pip install flatbreadxl"
-        )
+    WorksheetManager = _import_worksheet_manager()
 
     # Strip timezone info (Excel does not support timezones)
     tz_cols = data.select_dtypes(include=["datetimetz"]).columns
-    if len(tz_cols) > 0:
+    index = _strip_timezones(data.index)
+    columns = _strip_timezones(data.columns)
+    if len(tz_cols) > 0 or index is not data.index or columns is not data.columns:
         data = data.copy()
         for col in tz_cols:
             data[col] = data[col].dt.tz_localize(None)
-
-    # Extract flatbread settings and translate to pandasxl format
-    auto_border_specs = _get_auto_border_specs(data)
+        data.index = index
+        data.columns = columns
 
     # Merge user overrides
     final_number_formats = _get_number_formats(
@@ -280,13 +366,9 @@ def _(
     final_index_formats = _get_index_number_formats(
         data, index_number_formats, explicit_index_formats
     )
-    if any(final_index_formats):
-        # only when set: flatbread-xl before 0.2.0 does not take it
-        kwargs['index_number_formats'] = final_index_formats
-    final_border_specs = {**auto_border_specs, **(border_specs or {})}
-
-    # Set NA representation from flatbread defaults
-    na_rep = DEFAULTS.get('na_rep', '-')
+    final_border_specs = _get_border_specs(data, border_specs)
+    # None: flatbreadxl's default, an empty cell
+    kwargs.setdefault('na_rep', DEFAULTS.get('na_rep'))
 
     # Create worksheet and export
     manager = WorksheetManager.from_filepath(filepath)
@@ -295,13 +377,9 @@ def _(
         title=title,
         number_formats=final_number_formats,
         border_specs=final_border_specs,
+        index_number_formats=final_index_formats,
         **kwargs
     )
-
-    # Set NA representation on the worksheet if supported
-    if hasattr(manager.worksheet, 'NA_REPRESENTATION'):
-        manager.worksheet.NA_REPRESENTATION = na_rep
-
     manager.save()
 
 
@@ -334,7 +412,7 @@ def _(
         ones); either applied to rows and columns, or split into "rows"
         and "columns"
     border_specs : dict, optional
-        Custom border specifications (merged with margin borders)
+        Custom border specifications, added to the margin borders
     index_number_formats : list or dict, optional
         Number formats per index level, by level name or position: format
         names from the config or Excel number format strings (overrides
@@ -348,7 +426,8 @@ def _(
         ``.format`` and ``.format_index`` on the accessor; overridden by
         ``index_number_formats``
     **kwargs
-        Additional arguments passed to pandasxl WorksheetManager
+        Additional arguments passed to flatbreadxl's
+        ``WorksheetManager.add_table`` (see the DataFrame version)
     """
     return export_excel(
         data.to_frame(),

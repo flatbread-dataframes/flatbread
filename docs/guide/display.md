@@ -216,4 +216,16 @@ and `.format_index()` (see [Formatting](formatting.md#html-and-excel)),
 then the formats flatbread detects.
 
 The `border_specs` dict specifies which labels should get border
-separators, keyed by `"rows"` and `"columns"`.
+separators, keyed by `"rows"` and `"columns"`. They are added to the
+borders flatbread draws around margins (totals and subtotals).
+
+Missing values are written as `na_rep` from the configuration, or as
+empty cells if it is not set. Pass `na_rep` to override it for one
+export:
+
+```python
+df.pita.export_excel("output.xlsx", na_rep="-")
+```
+
+Excel has no time zones: datetimes with a time zone, in columns or in
+the index, are written in their local time.
