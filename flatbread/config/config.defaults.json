@@ -91,6 +91,10 @@
         "bool": "bool",
         "boolean": "bool",
         "category": "category",
+        "str": "str",
+        "datetime64[s]": "datetime",
+        "datetime64[ms]": "datetime",
+        "datetime64[us]": "datetime",
         "datetime64[ns]": "datetime",
         "float64": "float",
         "Float64": "float",
@@ -111,6 +115,52 @@
                 "currency": "EUR"
             },
             "excel_format": "#,##0.00 €"
+        },
+        "currency_usd": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "style": "currency",
+                "currency": "USD"
+            },
+            "excel_format": "$#,##0.00"
+        },
+        "plain_int": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "useGrouping": false,
+                "maximumFractionDigits": 0
+            },
+            "excel_format": "0"
+        },
+        "decimal_1": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "minimumFractionDigits": 1,
+                "maximumFractionDigits": 1
+            },
+            "excel_format": "#,##0.0"
+        },
+        "decimal_2": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "minimumFractionDigits": 2,
+                "maximumFractionDigits": 2
+            },
+            "excel_format": "#,##0.00"
+        },
+        "scientific": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "notation": "scientific"
+            },
+            "excel_format": "0.00E+00"
+        },
+        "compact": {
+            "dtypes": ["float", "int"],
+            "html_options": {
+                "notation": "compact"
+            },
+            "excel_format": "[>=1000000]#,##0.0,,\"M\";[>=1000]#,##0.0,\"K\";0"
         }
     }
 }

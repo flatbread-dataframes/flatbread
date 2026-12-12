@@ -14,11 +14,15 @@ class TableSpecBuilder:
     def __init__(self, data: pd.DataFrame | pd.Series):
         self._data = data.to_frame() if isinstance(data, pd.Series) else data
         self._format_options: dict[Any, dict[str, Any] | None] = {}
+        # per index level position, set through set_index_format
+        self._index_format_options: dict[int, dict[str, Any] | None] = {}
         self._format_resolver = FormatResolver(self._data)
 
     def build_spec(self) -> dict:
         column_formats, index_formats = formats.resolve_html_formats(
-            self._data, self._format_options
+            self._data,
+            self._format_options,
+            explicit_index=self._index_format_options,
         )
         return {
             "values": self._prepare_values(),
@@ -58,18 +62,18 @@ class TableSpecBuilder:
         return list(self._data.index)
 
     def _prepare_column_dtypes(self) -> list[str]:
+        mappings = self._format_resolver.dtype_mappings
         return [
-            self._format_resolver.dtype_mappings.get(str(dtype), "str")
+            formats.simple_dtype(dtype, mappings) or "str"
             for dtype in self._data.dtypes
         ]
 
     def _prepare_index_dtypes(self) -> list[str | None]:
         """Convert index level dtypes to simplified type names."""
         index = self._data.index
+        mappings = self._format_resolver.dtype_mappings
         return [
-            self._format_resolver.dtype_mappings.get(
-                str(index.get_level_values(level).dtype), None
-            )
+            formats.simple_dtype(index.get_level_values(level).dtype, mappings)
             for level in range(index.nlevels)
         ]
 
@@ -91,6 +95,24 @@ class TableSpecBuilder:
             If a preset is not compatible with the key's dtype.
         """
         self._format_options[key] = formats.expand_format(self._data, key, format_spec)
+
+    def set_index_format(self, level: Any, format_spec: ColumnFormat | None) -> None:
+        """Set format options for an index level, by position or name.
+
+        Parameters
+        ----------
+        level : Any
+            Level name or position; reaches levels without a name.
+        format_spec : str | dict | None
+            Either a preset name (e.g. 'currency_eur') or format options dict.
+
+        Raises
+        ------
+        KeyError, IndexError, ValueError
+            See ``flatbread.output.formats.expand_index_format``.
+        """
+        position, options = formats.expand_index_format(self._data, level, format_spec)
+        self._index_format_options[position] = options
 
     def set_formats(self, formats_spec: FormatSpec) -> None:
         """Set formats for columns and/or index levels.

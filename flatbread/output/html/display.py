@@ -322,6 +322,32 @@ class PitaDisplayMixin:
         self._table_spec_builder.set_format(key, format_spec)
         return self
 
+    def format_index(
+        self,
+        format_spec: str | dict[str, Any] | None,
+        level: Any = 0,
+    ) -> "PitaDisplayMixin":
+        """Set format options for an index level, by position or name.
+
+        Unlike ``format``, this reaches levels without a name, and levels
+        that share a name.
+
+        Parameters
+        ----------
+        format_spec : str | dict | None
+            Either a preset name (e.g. 'plain_int') or format options dict.
+            None falls back to the formats set by name and the metadata.
+        level : Any, default 0
+            Level name or position. A name is looked up first, as in pandas.
+
+        Examples
+        --------
+        >>> df.pita.format_index("plain_int")
+        >>> df.pita.format_index({"style": "percent"}, level=1)
+        """
+        self._table_spec_builder.set_index_format(level, format_spec)
+        return self
+
     def format_columns(self, formats: FormatSpec) -> "PitaDisplayMixin":
         """Set multiple column formats at once"""
         self._table_spec_builder.set_formats(formats)

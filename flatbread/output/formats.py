@@ -1,3 +1,4 @@
+from collections.abc import Hashable
 from typing import Any, Callable
 
 import pandas as pd
@@ -136,12 +137,16 @@ def resolve_html_formats(
     data: pd.DataFrame | pd.Series,
     explicit: dict[Any, dict[str, Any] | None] | None = None,
     smart_labels: bool = True,
+    explicit_index: dict[int, dict[str, Any] | None] | None = None,
 ) -> tuple[list[dict[str, Any] | None], list[dict[str, Any] | None]]:
     """
     Resolve the HTML format options of every column and index level.
 
     For each column label and index level name, the first match wins:
 
+    0. for index levels only, ``explicit_index``: options per level
+       position, as returned by ``expand_index_format``; this is the only
+       way to format a level without a name
     1. ``explicit``: options per key, as returned by ``expand_format``
        and ``expand_formats``; None or empty options are skipped
     2. explicit format metadata in ``attrs["flatbread"]["formats"]``
@@ -157,6 +162,8 @@ def resolve_html_formats(
         Format options per column label or index level name.
     smart_labels : bool, default True
         Detect formats from column names.
+    explicit_index : dict, optional
+        Format options per index level position.
 
     Returns
     -------
@@ -166,6 +173,7 @@ def resolve_html_formats(
     """
     data = _as_frame(data)
     explicit = explicit or {}
+    explicit_index = explicit_index or {}
     resolver = FormatResolver(data, smart_labels=smart_labels)
 
     def options_for(key):
@@ -176,7 +184,10 @@ def resolve_html_formats(
 
     return (
         [options_for(column) for column in data.columns],
-        [options_for(name) for name in data.index.names],
+        [
+            explicit_index.get(position) or options_for(name)
+            for position, name in enumerate(data.index.names)
+        ],
     )
 
 
@@ -217,8 +228,107 @@ def expand_format(
     data = _as_frame(data)
     resolver = FormatResolver(data)
     # also checks that key exists, for presets and output formats alike
-    dtype = _simple_dtype(data, key, resolver.dtype_mappings)
+    dtype = _key_dtype(data, key, resolver.dtype_mappings)
+    return _expand_named(resolver, format_spec, key, dtype)
 
+
+def expand_index_format(
+    data: pd.DataFrame | pd.Series,
+    level: int | Hashable,
+    format_spec: ColumnFormat | None,
+) -> tuple[int, dict[str, Any] | None]:
+    """
+    Resolve a format spec for one index level, by position or name.
+
+    Unlike ``expand_format``, this also reaches levels without a name
+    (None), and tells apart levels that share a name.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        Data the index belongs to.
+    level : int | Hashable
+        Level name or position (see ``index_level_position``).
+    format_spec : str | dict | None
+        A preset or output format name, or an options dict (returned as is).
+
+    Returns
+    -------
+    tuple[int, dict | None]
+        The level position, and the ``html_options`` of the named format
+        or ``format_spec`` itself.
+
+    Raises
+    ------
+    KeyError, IndexError, ValueError
+        See ``index_level_position`` and ``expand_format``.
+    """
+    data = _as_frame(data)
+    position = index_level_position(data.index, level)
+    if not isinstance(format_spec, str):
+        return position, format_spec
+
+    resolver = FormatResolver(data)
+    dtype = simple_dtype(
+        data.index.get_level_values(position).dtype, resolver.dtype_mappings
+    ) or "str"
+    return position, _expand_named(resolver, format_spec, f"index level {level!r}", dtype)
+
+
+def index_level_position(index: pd.Index, level: int | Hashable) -> int:
+    """
+    Position of an index level, given its name or position.
+
+    A name is looked up first, as in pandas: on an index with a level
+    named 1, ``level=1`` refers to that level. None refers to the
+    unnamed level, if there is exactly one.
+
+    Parameters
+    ----------
+    index : pd.Index
+        The index to look in.
+    level : int | Hashable
+        Level name, or position (negative counts from the end).
+
+    Returns
+    -------
+    int
+        Position of the level, from 0.
+
+    Raises
+    ------
+    ValueError
+        If several levels have this name.
+    IndexError
+        If an int position is out of range.
+    KeyError
+        If ``level`` is neither a name nor an int.
+    """
+    names = list(index.names)
+    matches = [position for position, name in enumerate(names) if name == level]
+    if len(matches) > 1:
+        raise ValueError(
+            f"{len(matches)} index levels are named {level!r}: "
+            "refer to the level by position"
+        )
+    if matches:
+        return matches[0]
+    if isinstance(level, int) and not isinstance(level, bool):
+        if -index.nlevels <= level < index.nlevels:
+            return level % index.nlevels
+        raise IndexError(
+            f"Index has {index.nlevels} level(s), got position {level}"
+        )
+    raise KeyError(f"{level!r} is not an index level name.")
+
+
+def _expand_named(
+    resolver: FormatResolver,
+    format_spec: str,
+    key: Any,
+    dtype: str,
+) -> dict[str, Any]:
+    """html_options of a preset or output format, checking preset dtypes."""
     if format_spec in resolver.format_presets:
         preset = resolver.format_presets[format_spec]
         allowed_dtypes = preset.get("dtypes", ["float", "int"])
@@ -336,12 +446,41 @@ def _as_frame(data: pd.DataFrame | pd.Series) -> pd.DataFrame:
     return data.to_frame() if isinstance(data, pd.Series) else data
 
 
-def _simple_dtype(data: pd.DataFrame, key: Any, dtype_mappings: dict) -> str:
+def simple_dtype(dtype: Any, dtype_mappings: dict[str, str]) -> str | None:
+    """
+    Simplified name of a dtype, e.g. "int", "float" or "datetime".
+
+    Looked up in ``dtype_mappings`` by the dtype's string. Datetimes
+    of any resolution or time zone (``datetime64[us]``,
+    ``datetime64[ns, UTC]``) fall back to "datetime", since their
+    strings cannot all be listed.
+
+    Parameters
+    ----------
+    dtype : Any
+        A numpy or pandas dtype.
+    dtype_mappings : dict[str, str]
+        dtype strings to simplified names, from the config.
+
+    Returns
+    -------
+    str | None
+        The simplified name, or None for an unmapped dtype.
+    """
+    if (name := dtype_mappings.get(str(dtype))) is not None:
+        return name
+    if pd.api.types.is_datetime64_any_dtype(dtype):
+        return "datetime"
+    return None
+
+
+def _key_dtype(data: pd.DataFrame, key: Any, dtype_mappings: dict) -> str:
     """Simplified dtype of a column or index level, e.g. "int" or "float"."""
     if key in data.columns:
-        return dtype_mappings.get(str(data[key].dtype), "str")
-    if key in (data.index.names or []):
+        dtype = data[key].dtype
+    elif key in (data.index.names or []):
         level = data.index.names.index(key)
         dtype = data.index.get_level_values(level).dtype
-        return dtype_mappings.get(str(dtype), "str")
-    raise KeyError(f"'{key}' not found in columns or index level names.")
+    else:
+        raise KeyError(f"'{key}' not found in columns or index level names.")
+    return simple_dtype(dtype, dtype_mappings) or "str"

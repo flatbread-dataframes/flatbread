@@ -7,14 +7,18 @@ from flatbread import DEFAULTS
 from flatbread.output.formats import (
     expand_format,
     expand_formats,
+    expand_index_format,
+    index_level_position,
     is_pattern_match,
     resolve_html_formats,
+    simple_dtype,
 )
 
 
 PERCENTAGE = DEFAULTS["output_formats"]["percentage"]["html_options"]
 SIGNED = DEFAULTS["output_formats"]["signed_integer"]["html_options"]
 EUR = DEFAULTS["format_presets"]["currency_eur"]["html_options"]
+PLAIN_INT = DEFAULTS["format_presets"]["plain_int"]["html_options"]
 
 
 def make_df():
@@ -62,6 +66,23 @@ class TestResolveHtmlFormats(unittest.TestCase):
         self.assertEqual(columns, [PERCENTAGE])
         self.assertEqual(index, [None])
 
+    def test_explicit_index_formats_an_unnamed_level(self):
+        df = pd.DataFrame({"a": [1]})
+        _, index = resolve_html_formats(df, explicit_index={0: {"a": 1}})
+        self.assertEqual(index, [{"a": 1}])
+
+    def test_explicit_index_wins_over_name(self):
+        _, index = resolve_html_formats(
+            make_df(), {"item": {"b": 2}}, explicit_index={0: {"a": 1}}
+        )
+        self.assertEqual(index, [{"a": 1}])
+
+    def test_explicit_index_none_falls_through(self):
+        _, index = resolve_html_formats(
+            make_df(), {"item": {"b": 2}}, explicit_index={0: None}
+        )
+        self.assertEqual(index, [{"b": 2}])
+
 
 # region expand_format
 class TestExpandFormat(unittest.TestCase):
@@ -90,6 +111,76 @@ class TestExpandFormat(unittest.TestCase):
     def test_index_level(self):
         df = make_df().set_index("budget", append=True)
         self.assertEqual(expand_format(df, "budget", "currency_eur"), EUR)
+
+
+# region expand_index_format
+class TestExpandIndexFormat(unittest.TestCase):
+    def test_unnamed_level(self):
+        df = pd.DataFrame({"a": [1]}, index=[2024])
+        self.assertEqual(expand_index_format(df, 0, "plain_int"), (0, PLAIN_INT))
+
+    def test_none_refers_to_the_unnamed_level(self):
+        df = make_df().set_index("budget", append=True).rename_axis([None, "budget"])
+        self.assertEqual(expand_index_format(df, None, {"a": 1}), (0, {"a": 1}))
+
+    def test_by_name(self):
+        df = make_df().set_index("budget", append=True)
+        self.assertEqual(expand_index_format(df, "budget", "currency_eur"), (1, EUR))
+
+    def test_dict_returned_as_is(self):
+        options = {"x": 1}
+        self.assertIs(expand_index_format(make_df(), 0, options)[1], options)
+
+    def test_preset_wrong_dtype(self):
+        with self.assertRaises(ValueError):
+            expand_index_format(make_df(), 0, "currency_eur")
+
+
+class TestIndexLevelPosition(unittest.TestCase):
+    def setUp(self):
+        self.index = pd.MultiIndex.from_tuples([("a", 1, 2)], names=[None, "b", 0])
+
+    def test_position(self):
+        self.assertEqual(index_level_position(self.index, 1), 1)
+
+    def test_negative_position(self):
+        self.assertEqual(index_level_position(self.index, -2), 1)
+
+    def test_name_before_position(self):
+        self.assertEqual(index_level_position(self.index, 0), 2)
+
+    def test_none(self):
+        self.assertEqual(index_level_position(self.index, None), 0)
+
+    def test_shared_name(self):
+        index = pd.MultiIndex.from_tuples([("a", "b")], names=[None, None])
+        with self.assertRaises(ValueError):
+            index_level_position(index, None)
+
+    def test_out_of_range(self):
+        with self.assertRaises(IndexError):
+            index_level_position(self.index, 5)
+
+    def test_unknown_name(self):
+        with self.assertRaises(KeyError):
+            index_level_position(self.index, "nope")
+
+
+# region simple_dtype
+class TestSimpleDtype(unittest.TestCase):
+    mappings = DEFAULTS["dtype_mappings"]
+
+    def test_datetime_resolutions(self):
+        for unit in ("s", "ms", "us", "ns"):
+            dtype = pd.Series(pd.to_datetime(["2024-01-01"])).astype(f"datetime64[{unit}]").dtype
+            self.assertEqual(simple_dtype(dtype, self.mappings), "datetime")
+
+    def test_datetime_with_time_zone(self):
+        dtype = pd.DatetimeIndex(["2024-01-01"], tz="Europe/Amsterdam").dtype
+        self.assertEqual(simple_dtype(dtype, self.mappings), "datetime")
+
+    def test_unmapped(self):
+        self.assertIsNone(simple_dtype(pd.PeriodDtype("D"), self.mappings))
 
 
 # region expand_formats
