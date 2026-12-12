@@ -14,7 +14,7 @@ from flatbread.output.formats import FormatResolver, index_level_position
 IndexNumberFormats = list[str | None] | dict[int | Hashable, str | None]
 NumberFormatPairs = dict[Any, str | None] | list[tuple[Any, str | None]]
 
-# the oldest flatbreadxl with index_number_formats and na_rep
+# the oldest flatbread-xl with index_number_formats and na_rep
 MIN_FLATBREADXL = (0, 2, 0)
 
 
@@ -231,16 +231,16 @@ def _strip_timezones(index: pd.Index) -> pd.Index:
 
 
 def _import_worksheet_manager():
-    """flatbreadxl's WorksheetManager; raises if flatbreadxl is missing or too old."""
+    """flatbread-xl's WorksheetManager; raises if flatbread-xl is missing or too old."""
     try:
         from flatbreadxl.worksheet import WorksheetManager
     except ImportError:
         raise ImportError(
-            "flatbreadxl is required for Excel export. "
-            "Install it with: pip install flatbreadxl"
+            "flatbread-xl is required for Excel export. "
+            "Install it with: pip install flatbread-xl"
         )
     try:
-        version = importlib.metadata.version("flatbreadxl")
+        version = importlib.metadata.version("flatbread-xl")
     except importlib.metadata.PackageNotFoundError:
         # imported from a source tree without metadata: cannot tell
         return WorksheetManager
@@ -248,8 +248,8 @@ def _import_worksheet_manager():
     if found < MIN_FLATBREADXL:
         required = ".".join(map(str, MIN_FLATBREADXL))
         raise ImportError(
-            f"Excel export needs flatbreadxl>={required}, found {version}. "
-            "Upgrade it with: pip install -U flatbreadxl"
+            f"Excel export needs flatbread-xl>={required}, found {version}. "
+            "Upgrade it with: pip install -U flatbread-xl"
         )
     return WorksheetManager
 

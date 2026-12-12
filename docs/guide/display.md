@@ -169,10 +169,10 @@ df.pita.configure_display(locale="nl-NL", na_rep="-")
 ## Excel export
 
 Flatbread can export to Excel with automatic formatting. This requires
-the `flatbreadxl` package:
+the `flatbread-xl` package:
 
 ```bash
-pip install flatbreadxl
+pip install flatbread-xl
 ```
 
 The basic call:

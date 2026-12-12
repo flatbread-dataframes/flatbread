@@ -146,7 +146,7 @@ class TestFlatbreadxlVersion(unittest.TestCase):
 
     def test_too_old(self):
         with self.version("0.1.0"):
-            with self.assertRaisesRegex(ImportError, r"flatbreadxl>=0\.2\.0, found 0\.1\.0"):
+            with self.assertRaisesRegex(ImportError, r"flatbread-xl>=0\.2\.0, found 0\.1\.0"):
                 excel._import_worksheet_manager()
 
     def test_new_enough(self):
@@ -155,7 +155,7 @@ class TestFlatbreadxlVersion(unittest.TestCase):
 
     def test_missing(self):
         with mock.patch.dict(sys.modules, {"flatbreadxl.worksheet": None}):
-            with self.assertRaisesRegex(ImportError, "flatbreadxl is required"):
+            with self.assertRaisesRegex(ImportError, "flatbread-xl is required"):
                 excel._import_worksheet_manager()
 
 
