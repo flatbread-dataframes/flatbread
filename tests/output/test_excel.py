@@ -1,4 +1,6 @@
 import importlib.util
+import sys
+import types
 import tempfile
 import unittest
 from pathlib import Path
@@ -130,9 +132,30 @@ class TestStripTimezones(unittest.TestCase):
 
 
 class TestFlatbreadxlVersion(unittest.TestCase):
+    def setUp(self):
+        # a stand-in for flatbreadxl, so this runs whether or not it is installed
+        worksheet = types.ModuleType("flatbreadxl.worksheet")
+        worksheet.WorksheetManager = object
+        modules = {"flatbreadxl": types.ModuleType("flatbreadxl"), "flatbreadxl.worksheet": worksheet}
+        patch = mock.patch.dict(sys.modules, modules)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def version(self, version):
+        return mock.patch.object(excel.importlib.metadata, "version", return_value=version)
+
     def test_too_old(self):
-        with mock.patch.object(excel.importlib.metadata, "version", return_value="0.1.0"):
+        with self.version("0.1.0"):
             with self.assertRaisesRegex(ImportError, r"flatbreadxl>=0\.2\.0, found 0\.1\.0"):
+                excel._import_worksheet_manager()
+
+    def test_new_enough(self):
+        with self.version("0.2.0"):
+            self.assertIs(excel._import_worksheet_manager(), object)
+
+    def test_missing(self):
+        with mock.patch.dict(sys.modules, {"flatbreadxl.worksheet": None}):
+            with self.assertRaisesRegex(ImportError, "flatbreadxl is required"):
                 excel._import_worksheet_manager()
 
 
