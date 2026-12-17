@@ -8,7 +8,7 @@ from jinja2 import Environment, PackageLoader
 
 import flatbread.transforms.chaining as chaining
 from flatbread import DEFAULTS
-from flatbread.output.html.constants import FLATBREAD_TABLE_URL
+from flatbread.output.html.constants import FLATBREAD_TABLE_REPO, FLATBREAD_TABLE_VERSION
 from flatbread.output.html.tablespec import FormatSpec, TableSpecBuilder
 
 
@@ -97,7 +97,8 @@ class TemplateManager:
             data = spec,
             config = config,
             id = f"id-{uuid.uuid4()}",
-            viewer_url = FLATBREAD_TABLE_URL,
+            table_repo = FLATBREAD_TABLE_REPO,
+            table_version = FLATBREAD_TABLE_VERSION,
         )
         return html
 

@@ -1,5 +1,3 @@
-FLATBREAD_TABLE_VERSION = "v0.1.5"
-FLATBREAD_TABLE_URL = (
-    "https://cdn.jsdelivr.net/gh/flatbread-dataframes/"
-    f"flatbread-wc-table-display@{FLATBREAD_TABLE_VERSION}/src/viewer.js"
-)
+# major version of the flatbread-table JS this package works with; the templates load its newest release
+FLATBREAD_TABLE_VERSION = "1"
+FLATBREAD_TABLE_REPO = "flatbread-dataframes/flatbread-wc-table-display"
