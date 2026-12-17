@@ -140,6 +140,15 @@
                 "notation": "compact"
             },
             "excel_format": "[>=1000000]#,##0.0,,\"M\";[>=1000]#,##0.0,\"K\";0"
+        },
+        "short_date": {
+            "dtypes": ["datetime"],
+            "html_options": {
+                "day": "2-digit",
+                "month": "2-digit",
+                "year": "numeric"
+            },
+            "excel_format": "dd-mm-yyyy"
         }
     },
     "dtype_mappings": {
