@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import pandas as pd
@@ -72,6 +73,27 @@ class TestDtypes(unittest.TestCase):
         spec = df.pita.data_spec()
         self.assertEqual(spec["columns"]["dtypes"], ["datetime"])
         self.assertEqual(spec["index"]["dtypes"], ["datetime"])
+
+
+class TestValues(unittest.TestCase):
+    def test_datetime_values_serialize_as_iso(self):
+        # A frame of only datetime64 columns gives a datetime64 ndarray,
+        # whose tolist() returns ints (ns) or datetime.datetime (us).
+        for unit in ["s", "ms", "us", "ns"]:
+            with self.subTest(unit=unit):
+                df = pd.DataFrame(
+                    {"a": pd.to_datetime(["2024-01-01", None])},
+                ).astype(f"datetime64[{unit}]")
+                spec = json.loads(df.pita.get_json())
+                self.assertEqual(spec["values"], [["2024-01-01"], [None]])
+
+    def test_mixed_dtypes(self):
+        df = pd.DataFrame({
+            "d": pd.to_datetime(["2024-01-01 12:30"]).astype("datetime64[ns]"),
+            "n": [1],
+        })
+        spec = json.loads(df.pita.get_json())
+        self.assertEqual(spec["values"], [["2024-01-01T12:30:00", 1]])
 
 
 if __name__ == "__main__":

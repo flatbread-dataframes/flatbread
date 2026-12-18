@@ -52,7 +52,7 @@ class TableSpecBuilder:
         """Convert DataFrame values to nested list format"""
         values = [
             [None if pd.isna(i) else i for i in row]
-            for row in self._data.values.tolist()
+            for row in self._data.astype(object).values.tolist()
         ]
         return values
 
