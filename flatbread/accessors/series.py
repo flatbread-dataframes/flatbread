@@ -489,7 +489,8 @@ class PitaSeries(PitaDisplayMixin):
         Notes
         -----
         Named formats set earlier in the same chain with ``.format``,
-        ``.format_columns`` and ``.format_index`` are exported too, below
+        ``.format_columns``, ``.format_index`` and ``.format_index_levels``
+        are exported too, below
         ``number_formats`` and ``index_number_formats``. Formats set as an
         options dict apply to the HTML display only.
         """

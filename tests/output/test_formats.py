@@ -8,6 +8,7 @@ from flatbread.output.formats import (
     expand_format,
     expand_formats,
     expand_index_format,
+    expand_index_formats,
     is_pattern_match,
     resolve_html_formats,
     simple_dtype,
@@ -18,6 +19,12 @@ PERCENTAGE = DEFAULTS["formats"]["percentage"]["html_options"]
 SIGNED = DEFAULTS["formats"]["signed_integer"]["html_options"]
 EUR = DEFAULTS["formats"]["currency_eur"]["html_options"]
 PLAIN_INT = DEFAULTS["formats"]["plain_int"]["html_options"]
+
+
+def make_group_df():
+    columns = pd.MultiIndex.from_tuples([("group", "n"), ("group", "m"), ("other", "n")])
+    index = pd.MultiIndex.from_tuples([("a", 1)], names=["group", "year"])
+    return pd.DataFrame([[1, 2, 3]], index=index, columns=columns)
 
 
 def make_df():
@@ -39,11 +46,16 @@ class TestResolveHtmlFormats(unittest.TestCase):
         self.assertEqual(columns, [None, None, None])
 
     def test_explicit_wins(self):
-        columns, index = resolve_html_formats(
-            make_df(), {"pct_share": {"a": 1}, "item": {"b": 2}}
-        )
+        columns, _ = resolve_html_formats(make_df(), {"pct_share": {"a": 1}})
         self.assertEqual(columns, [None, {"a": 1}, None])
-        self.assertEqual(index, [{"b": 2}])
+
+    def test_explicit_is_for_columns_only(self):
+        _, index = resolve_html_formats(make_df(), {"item": {"b": 2}})
+        self.assertEqual(index, [None])
+
+    def test_smart_labels_for_a_level_name(self):
+        _, index = resolve_html_formats(make_df().rename_axis("pct"))
+        self.assertEqual(index, [PERCENTAGE])
 
     def test_explicit_none_falls_through(self):
         columns, _ = resolve_html_formats(make_df(), {"pct_share": None})
@@ -70,17 +82,17 @@ class TestResolveHtmlFormats(unittest.TestCase):
         _, index = resolve_html_formats(df, explicit_index={0: {"a": 1}})
         self.assertEqual(index, [{"a": 1}])
 
-    def test_explicit_index_wins_over_name(self):
+    def test_explicit_index_wins_over_smart_labels(self):
         _, index = resolve_html_formats(
-            make_df(), {"item": {"b": 2}}, explicit_index={0: {"a": 1}}
+            make_df().rename_axis("pct"), explicit_index={0: {"a": 1}}
         )
         self.assertEqual(index, [{"a": 1}])
 
     def test_explicit_index_none_falls_through(self):
         _, index = resolve_html_formats(
-            make_df(), {"item": {"b": 2}}, explicit_index={0: None}
+            make_df().rename_axis("pct"), explicit_index={0: None}
         )
-        self.assertEqual(index, [{"b": 2}])
+        self.assertEqual(index, [PERCENTAGE])
 
 
 # region expand_format
@@ -107,12 +119,85 @@ class TestExpandFormat(unittest.TestCase):
         with self.assertRaises(KeyError):
             expand_format(make_df(), "missing", "percentage")
 
-    def test_index_level(self):
+    def test_index_level_raises(self):
         df = make_df().set_index("budget", append=True)
-        self.assertEqual(expand_format(df, "budget", "currency_eur"), EUR)
+        with self.assertRaisesRegex(KeyError, "format_index"):
+            expand_format(df, "budget", "currency_eur")
+
+    def test_unknown_key_with_options_dict(self):
+        with self.assertRaises(KeyError):
+            expand_format(make_df(), "item", {"a": 1})
+
+    def test_column_group_and_index_level_share_a_name(self):
+        # `in` on MultiIndex columns accepts a level-0 label: it is not a column
+        df = make_group_df()
+        with self.assertRaisesRegex(KeyError, "format_index"):
+            expand_format(df, "group", "plain_int")
+
+    def test_column_group_raises(self):
+        with self.assertRaisesRegex(KeyError, "not a column label"):
+            expand_format(make_group_df().rename_axis(["x", "y"]), "group", "plain_int")
+
+    def test_duplicate_labels(self):
+        df = pd.DataFrame([[1, 2]], columns=["a", "a"])
+        self.assertEqual(expand_format(df, "a", "plain_int"), PLAIN_INT)
+
+    def test_duplicate_labels_mixed_dtypes(self):
+        df = pd.DataFrame([[1, "x"]], columns=["a", "a"])
+        with self.assertRaisesRegex(ValueError, "mixed"):
+            expand_format(df, "a", "plain_int")
 
 
-# region expand_index_format
+# region expand_index_format(s)
+class TestExpandIndexFormats(unittest.TestCase):
+    def setUp(self):
+        index = pd.MultiIndex.from_tuples([("a", 2024, 1.5)], names=[None, "year", 0])
+        self.df = pd.DataFrame({"v": [1]}, index=index)
+
+    def test_string_applies_to_all_levels(self):
+        df = pd.DataFrame({"v": [1]}, index=pd.MultiIndex.from_tuples([(1, 2)]))
+        self.assertEqual(expand_index_formats(df, "plain_int"), {0: PLAIN_INT, 1: PLAIN_INT})
+
+    def test_list(self):
+        self.assertEqual(
+            expand_index_formats(self.df, [None, "plain_int", {"a": 1}]),
+            {0: None, 1: PLAIN_INT, 2: {"a": 1}},
+        )
+
+    def test_list_wrong_length(self):
+        with self.assertRaises(ValueError):
+            expand_index_formats(self.df, ["plain_int"])
+
+    def test_dict_by_name_and_position(self):
+        self.assertEqual(
+            expand_index_formats(self.df, {"year": "plain_int", 2: {"a": 1}, -3: {"b": 2}}),
+            {1: PLAIN_INT, 2: {"a": 1}, 0: {"b": 2}},
+        )
+
+    def test_ambiguous_level_raises(self):
+        # 0 is the name of the third level and the position of the first
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            expand_index_formats(self.df, {0: "plain_int"})
+
+    def test_callable(self):
+        self.assertEqual(
+            expand_index_formats(self.df, lambda df: {df.index.names[1]: "plain_int"}),
+            {1: PLAIN_INT},
+        )
+
+    def test_unknown_level(self):
+        with self.assertRaises(KeyError):
+            expand_index_formats(self.df, {"nope": "plain_int"})
+
+    def test_wrong_dtype(self):
+        with self.assertRaisesRegex(ValueError, "index level 0"):
+            expand_index_formats(self.df, {-3: "plain_int"})
+
+    def test_list_checks_the_level_at_each_position(self):
+        # the first level holds strings; the level named 0 holds floats
+        with self.assertRaisesRegex(ValueError, "index level 0"):
+            expand_index_formats(self.df, ["plain_int", None, None])
+
 class TestExpandIndexFormat(unittest.TestCase):
     def test_unnamed_level(self):
         df = pd.DataFrame({"a": [1]}, index=[2024])
@@ -159,8 +244,29 @@ class TestExpandFormats(unittest.TestCase):
         self.assertEqual(result, {"budget": SIGNED, "pct_share": SIGNED})
 
     def test_dict_patterns(self):
-        result = expand_formats(make_df(), {"pct": {"a": 1}, "item": {"b": 2}})
-        self.assertEqual(result, {"pct_share": {"a": 1}, "item": {"b": 2}})
+        result = expand_formats(make_df(), {"pct": {"a": 1}})
+        self.assertEqual(result, {"pct_share": {"a": 1}})
+
+    def test_pattern_matching_only_an_index_level_raises(self):
+        with self.assertRaisesRegex(ValueError, "index level 'item'"):
+            expand_formats(make_df(), {"pct": {"a": 1}, "ite": {"b": 2}})
+
+    def test_pattern_matching_nothing_is_ignored(self):
+        self.assertEqual(expand_formats(make_df(), {"nope": {"a": 1}}), {})
+
+    def test_column_group_and_index_level_share_a_name(self):
+        result = expand_formats(make_group_df(), {"group": "plain_int"})
+        self.assertEqual(result, {("group", "n"): PLAIN_INT, ("group", "m"): PLAIN_INT})
+
+    def test_string_does_not_format_index_levels(self):
+        df = make_df()[["budget"]].rename_axis("budget_year")
+        self.assertEqual(expand_formats(df, "currency_eur"), {"budget": EUR})
+
+    def test_list_matches_labels_exactly(self):
+        # as patterns, "a" would also match "ab", overwriting its spec
+        df = pd.DataFrame({"ab": [1], "a": [2]})
+        result = expand_formats(df, [{"x": 1}, {"y": 2}])
+        self.assertEqual(result, {"ab": {"x": 1}, "a": {"y": 2}})
 
     def test_list(self):
         result = expand_formats(make_df(), ["currency_eur", None, None])

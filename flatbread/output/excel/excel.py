@@ -326,7 +326,7 @@ def _(
         ``number_formats``
     explicit_index_formats : dict, optional
         Excel number formats per index level position, as set with
-        ``.format`` and ``.format_index`` on the accessor; overridden by
+        ``.format_index`` and ``.format_index_levels`` on the accessor; overridden by
         ``index_number_formats``
     **kwargs
         Additional arguments passed to flatbreadxl's
@@ -411,7 +411,7 @@ def _(
         ``number_formats``
     explicit_index_formats : dict, optional
         Excel number formats per index level position, as set with
-        ``.format`` and ``.format_index`` on the accessor; overridden by
+        ``.format_index`` and ``.format_index_levels`` on the accessor; overridden by
         ``index_number_formats``
     **kwargs
         Additional arguments passed to flatbreadxl's

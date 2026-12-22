@@ -6,7 +6,7 @@ import pandas as pd
 
 import flatbread.output.formats as formats
 from flatbread.levels import level_values
-from flatbread.output.formats import ColumnFormat, FormatResolver, FormatSpec
+from flatbread.output.formats import ColumnFormat, FormatResolver, FormatSpec, IndexFormatSpec
 
 
 class TableSpecBuilder:
@@ -82,21 +82,21 @@ class TableSpecBuilder:
         ]
 
     def set_format(self, key: Any, format_spec: ColumnFormat) -> None:
-        """Set format options for a column or index level.
+        """Set format options for a column.
 
         Parameters
         ----------
         key : Any
-            Column name or index level name to format.
+            Exact column label: for MultiIndex columns, a full tuple.
         format_spec : str | dict
             Either a format name (e.g. 'currency_eur') or format options dict.
 
         Raises
         ------
         KeyError
-            If key matches neither a column nor an index level name.
+            If key is not a column label.
         ValueError
-            If a named format is not compatible with the key's dtype.
+            If a named format is not compatible with the column's dtype.
         """
         self._format_options[key] = formats.expand_format(self._data, key, format_spec)
         self._format_specs[key] = format_spec
@@ -120,13 +120,35 @@ class TableSpecBuilder:
         self._index_format_options[position] = options
         self._index_format_specs[position] = format_spec
 
+    def set_index_formats(self, formats_spec: IndexFormatSpec) -> None:
+        """Set formats for several index levels, by position or name.
+
+        Parameters
+        ----------
+        formats_spec : str, list, dict or callable
+            See ``flatbread.output.formats.match_index_formats``.
+
+        Raises
+        ------
+        KeyError, IndexError, ValueError
+            See ``flatbread.output.formats.expand_index_formats``.
+        """
+        # call a callable once, so the specs and options come from the same result
+        if callable(formats_spec):
+            formats_spec = formats_spec(self._data)
+        # expand all before storing any: an invalid spec leaves nothing set
+        options = formats.expand_index_formats(self._data, formats_spec)
+        specs = formats.match_index_formats(self._data, formats_spec)
+        self._index_format_options.update(options)
+        self._index_format_specs.update(specs)
+
     def set_formats(self, formats_spec: FormatSpec) -> None:
-        """Set formats for columns and/or index levels.
+        """Set formats for several columns.
 
         Parameters
         ----------
         formats_spec : str, dict, list or callable
-            See ``flatbread.output.formats.expand_formats``.
+            See ``flatbread.output.formats.match_formats``.
         """
         specs = formats.match_formats(self._data, formats_spec)
         # expand all before storing any: an invalid spec leaves nothing set
@@ -144,9 +166,7 @@ class TableSpecBuilder:
         -------
         tuple[dict, dict]
             Excel number format per column label, and per index level
-            position. A format set by name for an index level applies to
-            every level with that name; one set by position takes
-            precedence.
+            position.
         """
         def excel_format(spec):
             if not isinstance(spec, str):
@@ -155,15 +175,9 @@ class TableSpecBuilder:
 
         columns: dict[Any, str] = {}
         index: dict[int, str] = {}
-        names = list(self._data.index.names)
         for key, spec in self._format_specs.items():
-            if (number_format := excel_format(spec)) is None:
-                continue
-            if key in self._data.columns:
+            if (number_format := excel_format(spec)) is not None:
                 columns[key] = number_format
-            for position, name in enumerate(names):
-                if name is not None and name == key:
-                    index[position] = number_format
         for position, spec in self._index_format_specs.items():
             if (number_format := excel_format(spec)) is not None:
                 index[position] = number_format

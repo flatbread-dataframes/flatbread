@@ -21,6 +21,16 @@ class TestFormatIndex(unittest.TestCase):
         spec = df.pita.format_index("plain_int", level=1).data_spec()
         self.assertEqual(spec["index"]["formatOptions"], [None, PLAIN_INT])
 
+    def test_format_index_levels(self):
+        df = pd.DataFrame({"a": [1]}, index=pd.MultiIndex.from_tuples([("x", 2024)], names=["k", "year"]))
+        spec = df.pita.format_index_levels({"year": "plain_int"}).data_spec()
+        self.assertEqual(spec["index"]["formatOptions"], [None, PLAIN_INT])
+
+    def test_format_columns_with_a_level_name_raises(self):
+        df = pd.DataFrame({"a": [1]}, index=pd.Index([2024], name="year"))
+        with self.assertRaisesRegex(ValueError, "format_index"):
+            df.pita.format_columns({"year": "plain_int"})
+
     def test_column_with_the_same_name_is_left_alone(self):
         df = pd.DataFrame({"year": [2024]}, index=pd.Index([2023], name="year"))
         spec = df.pita.format_index("plain_int", level="year").data_spec()
@@ -51,19 +61,27 @@ class TestExcelFormats(unittest.TestCase):
         builder.set_format("price", {"style": "percent"})
         self.assertEqual(builder.get_excel_formats(), ({}, {}))
 
-    def test_name_applies_to_column_and_level(self):
+    def test_column_shares_a_name_with_a_level(self):
         builder = self.builder()
         builder.set_formats({"year": "plain_int"})
         columns, index = builder.get_excel_formats()
         self.assertEqual(set(columns), {"year"})
-        self.assertEqual(set(index), {0})
+        self.assertEqual(index, {})
 
-    def test_position_over_name(self):
+    def test_index_formats(self):
         builder = self.builder()
-        builder.set_format("year", "plain_int")
-        builder.set_index_format(0, "decimal_1")
+        builder.set_index_formats({"year": "plain_int", 1: "decimal_1"})
         _, index = builder.get_excel_formats()
-        self.assertEqual(index, {0: DEFAULTS["formats"]["decimal_1"]["excel_format"]})
+        self.assertEqual(index, {
+            0: DEFAULTS["formats"]["plain_int"]["excel_format"],
+            1: DEFAULTS["formats"]["decimal_1"]["excel_format"],
+        })
+
+    def test_invalid_index_formats_set_nothing(self):
+        builder = self.builder()
+        with self.assertRaises(ValueError):
+            builder.set_index_formats({"year": "plain_int", 1: "nope"})
+        self.assertEqual(builder.get_excel_formats(), ({}, {}))
 
 
 class TestDtypes(unittest.TestCase):

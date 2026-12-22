@@ -11,8 +11,9 @@ formats and apply formats manually.
 When rendering a table (HTML or Excel), flatbread resolves the format
 for each column through three steps, stopping at the first match:
 
-1. **Explicit format** — set manually via `.format()` or
-   `.format_columns()` (highest priority)
+1. **Explicit format** — set manually via `.format()` and
+   `.format_columns()` for columns, or `.format_index()` and
+   `.format_index_levels()` for index levels (highest priority)
 2. **Panel metadata** — if the column belongs to a panel created by
    `add_percentages`, `add_differences`, or `add_pct_change`,
    flatbread maps the panel type to a format automatically
@@ -166,14 +167,18 @@ df.pita.format_columns({"budget": "currency_eur"})
 df.pita.format_columns({("Q1", "budget"): "currency_eur"})
 ```
 
-Patterns also match against index level names, so you can format
-index levels the same way.
+Patterns only match columns. A pattern that matches no column but
+does match an index level name raises a `ValueError`: format index
+levels with the methods below. A string or a list in
+`.format_columns()` names every column exactly, without pattern
+matching.
 
 ### Index levels
 
-`.format()` and `.format_columns()` find index levels by name, so they
-cannot reach a level without a name. `.format_index()` takes a level
-position or name instead (a name is looked up first, as in pandas):
+`.format()` and `.format_columns()` only format columns. Index levels
+are formatted by level position or name (a name is looked up first, as
+in pandas), which also reaches levels without a name.
+`.format_index()` formats one level:
 
 ```python
 # the only level, or the first one
@@ -183,8 +188,15 @@ df.pita.format_index("plain_int")
 df.pita.format_index({"style": "percent"}, level=1)
 ```
 
-A format set with `.format_index()` takes precedence over one set by
-name for the same level.
+`.format_index_levels()` formats several levels at once. It takes a
+format name for all levels, a list with one spec per level, a dict of
+level names or positions to specs, or a callable that returns a list or
+dict. Dict keys are not patterns:
+
+```python
+df.pita.format_index_levels({"year": "plain_int", 1: "percentage"})
+df.pita.format_index_levels(["plain_int", None])
+```
 
 ## Discovering available formats
 
@@ -208,23 +220,31 @@ The resolution above is also available as functions in
 themselves (such as `flatbread-dataviewer`):
 
 ```python
-from flatbread.output.formats import expand_format, expand_formats, resolve_html_formats
+from flatbread.output.formats import (
+    expand_format, expand_formats, expand_index_formats, resolve_html_formats,
+)
 
 explicit = expand_formats(df, {"budget": "currency_eur"})
 explicit["share"] = expand_format(df, "share", "percentage")
+explicit_index = expand_index_formats(df, {"year": "plain_int"})
 
-columns, index = resolve_html_formats(df, explicit, smart_labels=False)
+columns, index = resolve_html_formats(
+    df, explicit, smart_labels=False, explicit_index=explicit_index
+)
 ```
 
 - `expand_format(data, key, spec)` turns a format name or options dict
-  into options for one column or index level, and raises on an unknown
-  name, an unknown key or an incompatible dtype.
+  into options for one column, given its exact label, and raises on an
+  unknown name, an unknown column or an incompatible dtype.
+- `expand_formats(data, formats)` does the same for the shapes that
+  `format_columns` accepts, with pattern matching, and returns options
+  per matched column label.
 - `expand_index_format(data, level, spec)` does the same for an index
   level by position or name, and returns the level position with the
   options.
-- `expand_formats(data, formats)` does the same for the shapes that
-  `format_columns` accepts, with pattern matching, and returns options
-  per matched key.
+- `expand_index_formats(data, formats)` does the same for the shapes
+  that `format_index_levels` accepts, and returns options per level
+  position.
 - `resolve_html_formats(data, explicit, smart_labels=True, explicit_index=None)`
   returns the
   options for every column and every index level, in order, going
@@ -232,9 +252,9 @@ columns, index = resolve_html_formats(df, explicit, smart_labels=False)
   With `smart_labels=False` the column names are not checked against
   `smart_labels`: useful for arbitrary data, where a column named
   `diffuse` would otherwise get the `signed_integer` format.
-  `explicit_index` holds options per index level position, as
-  `expand_index_format` returns them, and takes precedence over
-  `explicit` for index levels.
+  `explicit` holds options per exact column label, and
+  `explicit_index` options per index level position, as
+  `expand_index_formats` returns them.
 
 ## HTML and Excel
 
@@ -245,8 +265,8 @@ number format when exporting via `export_excel`. This means a format
 defined once in your config works consistently across both display
 contexts.
 
-Formats set by name with `.format()`, `.format_columns()` and
-`.format_index()` are also exported when `export_excel` is called in the
+Formats set by name with `.format()`, `.format_columns()`,
+`.format_index()` and `.format_index_levels()` are also exported when `export_excel` is called in the
 same chain. Formats set as an options dict have no Excel equivalent and
 apply to the HTML display only; for those, pass an Excel format string
 to `export_excel` (see [Excel export](display.md#excel-export)).

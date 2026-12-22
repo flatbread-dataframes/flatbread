@@ -9,7 +9,7 @@ from jinja2 import Environment, PackageLoader
 import flatbread.transforms.chaining as chaining
 from flatbread import DEFAULTS
 from flatbread.output.html.constants import FLATBREAD_TABLE_REPO, FLATBREAD_TABLE_VERSION
-from flatbread.output.html.tablespec import FormatSpec, TableSpecBuilder
+from flatbread.output.html.tablespec import FormatSpec, IndexFormatSpec, TableSpecBuilder
 
 
 # region config
@@ -311,14 +311,24 @@ class PitaDisplayMixin:
         key: str,
         format_spec: str | dict[str, Any],
     ) -> "PitaDisplayMixin":
-        """Set format options for a column or index level.
+        """Set format options for a column.
+
+        Index levels are formatted with ``format_index`` and
+        ``format_index_levels``.
 
         Parameters
         ----------
         key : str
-            Column name or index level name to format.
+            Exact column label: for MultiIndex columns, a full tuple.
         format_spec : str | dict
             Either a format name (e.g. 'currency_eur') or format options dict.
+
+        Raises
+        ------
+        KeyError
+            If key is not a column label.
+        ValueError
+            If a named format is not compatible with the column's dtype.
         """
         self._table_spec_builder.set_format(key, format_spec)
         return self
@@ -330,14 +340,14 @@ class PitaDisplayMixin:
     ) -> "PitaDisplayMixin":
         """Set format options for an index level, by position or name.
 
-        Unlike ``format``, this reaches levels without a name, and levels
-        that share a name.
+        Reaches levels without a name, and levels that share a name (by
+        position).
 
         Parameters
         ----------
         format_spec : str | dict | None
             Either a format name (e.g. 'plain_int') or format options dict.
-            None falls back to the formats set by name and the metadata.
+            None falls back to the panel metadata and smart labels.
         level : Any, default 0
             Level name or position. A name is looked up first, as in pandas.
 
@@ -349,8 +359,58 @@ class PitaDisplayMixin:
         self._table_spec_builder.set_index_format(level, format_spec)
         return self
 
+    def format_index_levels(self, formats: IndexFormatSpec) -> "PitaDisplayMixin":
+        """Set format options for several index levels at once.
+
+        Parameters
+        ----------
+        formats : str, list, dict or callable
+            - str: a format name for all levels
+            - list: a format spec per level, in level order
+            - dict: level names or positions to format specs; a name is
+              looked up first, as in pandas. No pattern matching.
+            - callable: takes the DataFrame, returns a list or dict
+
+            A format spec is a format name, an options dict, or None (falls
+            back to the panel metadata and smart labels).
+
+        Raises
+        ------
+        KeyError, IndexError, ValueError
+            On an unknown level, a list of the wrong length, or a format
+            that does not fit the level's dtype.
+
+        Examples
+        --------
+        >>> df.pita.format_index_levels({"year": "plain_int", 1: "percentage"})
+        >>> df.pita.format_index_levels(["plain_int", None])
+        """
+        self._table_spec_builder.set_index_formats(formats)
+        return self
+
     def format_columns(self, formats: FormatSpec) -> "PitaDisplayMixin":
-        """Set multiple column formats at once"""
+        """Set format options for several columns at once.
+
+        Parameters
+        ----------
+        formats : str, dict, list or callable
+            - str: a format name for all columns
+            - dict: column labels or patterns to format specs (see
+              ``flatbread.output.formats.is_pattern_match``)
+            - list: a format spec per column, in column order
+            - callable: takes the DataFrame, returns a dict or list
+
+        Raises
+        ------
+        ValueError
+            On a list of the wrong length, a pattern that matches no column
+            but does match an index level name, or a format that does not
+            fit a column's dtype.
+
+        Examples
+        --------
+        >>> df.pita.format_columns({"budget": "currency_eur", "pct": "percentage"})
+        """
         self._table_spec_builder.set_formats(formats)
         return self
 

@@ -3,12 +3,18 @@ from typing import Any, Callable
 
 import pandas as pd
 from flatbread import DEFAULTS
-from flatbread.levels import level_values, resolve_level
+from flatbread.levels import level_values, map_levels, resolve_level
 
 
 ColumnFormat = str | dict[str, Any]
 ColumnFormats = dict[Any, ColumnFormat] | list[ColumnFormat]
 FormatSpec = ColumnFormat | ColumnFormats | Callable[[pd.DataFrame], ColumnFormats]
+IndexFormats = (
+    list[ColumnFormat | None]
+    | dict[int | Hashable, ColumnFormat | None]
+)
+# a dict maps levels to specs, so only a format name applies to all levels
+IndexFormatSpec = str | IndexFormats | Callable[[pd.DataFrame], IndexFormats]
 
 PANEL_FORMAT_MAP = {
     'percentages':  'percentage',
@@ -47,22 +53,12 @@ class FormatResolver:
         return self.formats.get(format_type, {}).get('excel_format')
 
     def _resolve_format_type(self, column) -> str | None:
-        # 1. Explicit format metadata (highest priority)
-        explicit_format = (
-            self.data.attrs
-            .get('flatbread', {})
-            .get('formats', {})
-            .get(column)
-        )
-        if explicit_format:
-            return explicit_format
-
-        # 2. Panel metadata
+        # 1. Panel metadata
         panel_format = self._detect_panel_format(column)
         if panel_format:
             return panel_format
 
-        # 3. Smart format detection (fallback)
+        # 2. Smart format detection (fallback)
         if self.smart_labels:
             return self._detect_smart_format_type(column)
         return None
@@ -98,17 +94,6 @@ class FormatResolver:
         else:
             return str(column).lower()
 
-    def set_output_format(self, column, format_type: str) -> None:
-        """Set explicit output format metadata for a column (utility method)"""
-        if not hasattr(self.data, 'attrs'):
-            self.data.attrs = {}
-
-        (
-            self.data.attrs
-            .setdefault('flatbread', {})
-            .setdefault('formats', {})[column]
-         ) = format_type
-
 
 # region public api
 def resolve_html_formats(
@@ -120,26 +105,27 @@ def resolve_html_formats(
     """
     Resolve the HTML format options of every column and index level.
 
-    For each column label and index level name, the first match wins:
+    For each column and index level, the first match wins:
 
-    0. for index levels only, ``explicit_index``: options per level
-       position, as returned by ``expand_index_format``; this is the only
-       way to format a level without a name
-    1. ``explicit``: options per key, as returned by ``expand_format``
-       and ``expand_formats``; None or empty options are skipped
-    2. explicit format metadata in ``attrs["flatbread"]["formats"]``
-    3. panel metadata in ``attrs["flatbread"]["panels"]``
-    4. smart labels: the column name matched against ``smart_labels`` in
-       ``formats`` (skipped when ``smart_labels`` is False)
+    1. explicit options: ``explicit`` per column label, as returned by
+       ``expand_format`` and ``expand_formats``, and ``explicit_index``
+       per index level position, as returned by ``expand_index_format``
+       and ``expand_index_formats``; None or empty options are skipped
+    2. panel metadata in ``attrs["flatbread"]["panels"]``
+    3. smart labels: the column label or level name matched against
+       ``smart_labels`` in ``formats`` (skipped when ``smart_labels`` is
+       False)
+
+    Steps 2 and 3 skip index levels without a name.
 
     Parameters
     ----------
     data : pd.DataFrame | pd.Series
         Data to resolve formats for.
     explicit : dict, optional
-        Format options per column label or index level name.
+        Format options per exact column label.
     smart_labels : bool, default True
-        Detect formats from column names.
+        Detect formats from column labels and level names.
     explicit_index : dict, optional
         Format options per index level position.
 
@@ -154,16 +140,14 @@ def resolve_html_formats(
     explicit_index = explicit_index or {}
     resolver = FormatResolver(data, smart_labels=smart_labels)
 
-    def options_for(key):
-        if key is None:
-            return None
-        # None or {} (e.g. a None in a list for format_columns) leaves the key to the steps below
-        return explicit.get(key) or resolver.get_html_format(key)
+    def detected(key):
+        return None if key is None else resolver.get_html_format(key)
 
+    # None or {} (e.g. a None in a list for format_columns) leaves the key to the steps below
     return (
-        [options_for(column) for column in data.columns],
+        [explicit.get(column) or detected(column) for column in data.columns],
         [
-            explicit_index.get(position) or options_for(name)
+            explicit_index.get(position) or detected(name)
             for position, name in enumerate(data.index.names)
         ],
     )
@@ -175,14 +159,16 @@ def expand_format(
     format_spec: ColumnFormat | None,
 ) -> dict[str, Any] | None:
     """
-    Resolve a format spec for one column label or index level name.
+    Resolve a format spec for one column.
+
+    Index levels are formatted with ``expand_index_format``.
 
     Parameters
     ----------
     data : pd.DataFrame | pd.Series
-        Data the key belongs to.
+        Data the column belongs to.
     key : Any
-        Column label or index level name.
+        Exact column label: for MultiIndex columns, a full tuple.
     format_spec : str | dict | None
         A format name from the config, or an options dict (returned as is).
 
@@ -194,19 +180,17 @@ def expand_format(
     Raises
     ------
     KeyError
-        If ``format_spec`` is a name and key matches neither a column nor
-        an index level name.
+        If key is not a column label.
     ValueError
         If the name is unknown, or the format is not compatible with the
-        dtype of key.
+        dtype of the column.
     """
-    if not isinstance(format_spec, str):
-        return format_spec
-
     data = _as_frame(data)
     resolver = FormatResolver(data)
-    # also checks that key exists
-    dtype = _key_dtype(data, key, resolver.dtype_mappings)
+    # also checks that key exists, for an options dict or None too
+    dtype = _column_dtype(data, key, resolver.dtype_mappings)
+    if not isinstance(format_spec, str):
+        return format_spec
     return _expand_named(resolver, format_spec, key, dtype)
 
 
@@ -243,14 +227,100 @@ def expand_index_format(
     """
     data = _as_frame(data)
     position = resolve_level(data.index, level)
-    if not isinstance(format_spec, str):
-        return position, format_spec
+    return position, _expand_level(data, position, format_spec)
 
+
+def expand_index_formats(
+    data: pd.DataFrame | pd.Series,
+    formats: IndexFormatSpec,
+) -> dict[int, dict[str, Any] | None]:
+    """
+    Expand a format spec for several index levels into options per position.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        Data the index belongs to.
+    formats : str, list, dict or callable
+        See ``match_index_formats``.
+
+    Returns
+    -------
+    dict[int, dict | None]
+        Format options per level position.
+
+    Raises
+    ------
+    KeyError, IndexError, ValueError
+        See ``match_index_formats`` and ``expand_index_format``.
+    """
+    data = _as_frame(data)
+    return {
+        position: _expand_level(data, position, spec)
+        for position, spec in match_index_formats(data, formats).items()
+    }
+
+
+def match_index_formats(
+    data: pd.DataFrame | pd.Series,
+    formats: IndexFormatSpec,
+) -> dict[int, ColumnFormat | None]:
+    """
+    Match a format spec for several index levels to level positions.
+
+    The same as ``expand_index_formats``, but returns the specs
+    themselves (format names or options dicts) instead of their options,
+    and does not check them.
+
+    Parameters
+    ----------
+    data : pd.DataFrame | pd.Series
+        Data the index belongs to.
+    formats : str, list, dict or callable
+        - If string: apply the same format to all levels
+        - If list: format specs in level order
+        - If dict: mapping of level names or positions to format specs
+          (see ``flatbread.levels.resolve_level``); no pattern matching
+        - If callable: function that takes the DataFrame and returns a
+          list or dict
+
+    Returns
+    -------
+    dict[int, str | dict | None]
+        Format spec per level position. When several keys refer to the
+        same level, the last one wins.
+
+    Raises
+    ------
+    ValueError, IndexError, KeyError
+        See ``flatbread.levels.map_levels``.
+    """
+    data = _as_frame(data)
+
+    if callable(formats):
+        formats = formats(data)
+
+    if isinstance(formats, str):
+        return {position: formats for position in range(data.index.nlevels)}
+    return map_levels(data.index, formats)
+
+
+def _expand_level(
+    data: pd.DataFrame | pd.Series,
+    position: int,
+    format_spec: ColumnFormat | None,
+) -> dict[str, Any] | None:
+    """Options of a format spec for the level at a position (see ``expand_index_format``)."""
+    if not isinstance(format_spec, str):
+        return format_spec
+    data = _as_frame(data)
     resolver = FormatResolver(data)
     dtype = simple_dtype(
         level_values(data.index, position).dtype, resolver.dtype_mappings
     ) or "str"
-    return position, _expand_named(resolver, format_spec, f"index level {level!r}", dtype)
+    name = data.index.names[position]
+    label = f"index level {position}" if name is None else f"index level {name!r}"
+    return _expand_named(resolver, format_spec, label, dtype)
 
 
 def _expand_named(
@@ -288,24 +358,20 @@ def expand_formats(
     data : pd.DataFrame | pd.Series
         Data to match the patterns against.
     formats : str, dict, list or callable
-        - If string: apply the same format to all columns
-        - If dict: mapping of names/patterns to format specs,
-          matched against both column names and index level names
-          (see ``is_pattern_match``)
-        - If list: format specs in same order as columns
-        - If callable: function that takes the DataFrame and returns a dict
+        See ``match_formats``.
 
     Returns
     -------
     dict
-        Format options per matched column label or index level name. When
-        several patterns match a key, the last one wins.
+        Format options per matched column label. When several patterns
+        match a column, the last one wins.
 
     Raises
     ------
     ValueError
-        If a list does not have one spec per column, or a spec is invalid
-        (see ``expand_format``).
+        If a list does not have one spec per column, a pattern matches
+        only index level names, or a spec is invalid (see
+        ``expand_format``).
     """
     return {
         key: expand_format(data, key, spec)
@@ -324,49 +390,72 @@ def match_formats(
     (format names or options dicts) instead of their options, and does
     not check them.
 
+    Only columns are matched: index levels are formatted with
+    ``match_index_formats``.
+
     Parameters
     ----------
     data : pd.DataFrame | pd.Series
         Data to match the patterns against.
     formats : str, dict, list or callable
-        See ``expand_formats``.
+        - If string: apply the same format to all columns
+        - If dict: mapping of labels/patterns to format specs, matched
+          against the column labels (see ``is_pattern_match``)
+        - If list: format specs in same order as columns
+        - If callable: function that takes the DataFrame and returns a
+          dict or list
 
     Returns
     -------
     dict
-        Format spec per matched column label or index level name. When
-        several patterns match a key, the last one wins.
+        Format spec per matched column label. When several patterns
+        match a column, the last one wins.
 
     Raises
     ------
     ValueError
-        If a list does not have one spec per column.
+        If a list does not have one spec per column, or a pattern matches
+        no column but does match an index level name.
     """
     data = _as_frame(data)
 
-    if isinstance(formats, str):
-        formats = {column: formats for column in data.columns}
-
     if callable(formats):
         formats = formats(data)
+
+    # a string or list names every column exactly: no pattern matching
+    if isinstance(formats, str):
+        return {column: formats for column in data.columns}
 
     if isinstance(formats, list):
         if len(formats) != len(data.columns):
             raise ValueError(
                 f"Expected {len(data.columns)} formats, got {len(formats)}"
             )
-        formats = dict(zip(data.columns, formats))
+        return dict(zip(data.columns, formats))
 
     matches = {}
     for pattern, format_spec in formats.items():
-        for column in data.columns:
-            if is_pattern_match(column, pattern):
-                matches[column] = format_spec
-        for name in data.index.names:
-            if name and is_pattern_match(name, pattern):
-                matches[name] = format_spec
+        columns = [column for column in data.columns if is_pattern_match(column, pattern)]
+        if not columns:
+            _check_not_an_index_level(data.index, pattern)
+        for column in columns:
+            matches[column] = format_spec
 
     return matches
+
+
+def _check_not_an_index_level(index: pd.Index, pattern: Any) -> None:
+    """Raise if a pattern that matched no column matches an index level name."""
+    levels = [
+        name for name in index.names
+        if name is not None and is_pattern_match(name, pattern)
+    ]
+    if levels:
+        raise ValueError(
+            f"{pattern!r} matches no column, but matches index level "
+            f"{', '.join(repr(name) for name in levels)}: format index "
+            "levels with format_index or format_index_levels"
+        )
 
 
 def is_pattern_match(key: Any, pattern: Any) -> bool:
@@ -435,13 +524,19 @@ def simple_dtype(dtype: Any, dtype_mappings: dict[str, str]) -> str | None:
     return None
 
 
-def _key_dtype(data: pd.DataFrame, key: Any, dtype_mappings: dict) -> str:
-    """Simplified dtype of a column or index level, e.g. "int" or "float"."""
-    if key in data.columns:
-        dtype = data[key].dtype
-    elif key in (data.index.names or []):
-        level = data.index.names.index(key)
-        dtype = level_values(data.index, level).dtype
-    else:
-        raise KeyError(f"'{key}' not found in columns or index level names.")
-    return simple_dtype(dtype, dtype_mappings) or "str"
+def _column_dtype(data: pd.DataFrame, key: Any, dtype_mappings: dict) -> str:
+    """Simplified dtype of a column, e.g. "int" or "float"."""
+    # exact labels only: `in` on MultiIndex columns also accepts a level-0
+    # label, and `data[key]` returns a frame for that and for duplicate labels
+    dtypes = {
+        simple_dtype(dtype, dtype_mappings) or "str"
+        for column, dtype in zip(data.columns, data.dtypes)
+        if column == key
+    }
+    if not dtypes:
+        hint = ""
+        if key is not None and key in data.index.names:
+            hint = ": it is an index level, format it with format_index"
+        raise KeyError(f"{key!r} is not a column label{hint}")
+    # duplicate labels with different dtypes: only formats without dtypes fit
+    return dtypes.pop() if len(dtypes) == 1 else "mixed"
