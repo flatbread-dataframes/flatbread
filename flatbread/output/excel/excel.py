@@ -9,7 +9,8 @@ import pandas as pd
 
 import flatbread.transforms.chaining as chaining
 from flatbread import DEFAULTS
-from flatbread.output.formats import FormatResolver, index_level_position
+from flatbread.levels import level_values, map_levels
+from flatbread.output.formats import FormatResolver
 
 IndexNumberFormats = list[str | None] | dict[int | Hashable, str | None]
 NumberFormatPairs = dict[Any, str | None] | list[tuple[Any, str | None]]
@@ -128,7 +129,7 @@ def _get_index_number_formats(
         Excel number format per level position.
     index_number_formats : list or dict, optional
         A list with one entry per level, or a dict of level names or
-        positions (see ``index_level_position``) to formats. A format is
+        positions (see ``flatbread.levels.resolve_level``) to formats. A format is
         a format name from the config or an Excel number format string;
         None keeps the detected format.
 
@@ -139,8 +140,8 @@ def _get_index_number_formats(
 
     Raises
     ------
-    ValueError
-        If a list does not have one entry per level.
+    ValueError, IndexError, KeyError
+        See ``flatbread.levels.map_levels``.
     """
     resolver = FormatResolver(df)
     formats = [
@@ -152,20 +153,7 @@ def _get_index_number_formats(
     if index_number_formats is None:
         return formats
 
-    if isinstance(index_number_formats, list):
-        if len(index_number_formats) != df.index.nlevels:
-            raise ValueError(
-                f"Expected {df.index.nlevels} index number formats, "
-                f"got {len(index_number_formats)}"
-            )
-        items = enumerate(index_number_formats)
-    else:
-        items = (
-            (index_level_position(df.index, level), number_format)
-            for level, number_format in index_number_formats.items()
-        )
-
-    for position, number_format in items:
+    for position, number_format in map_levels(df.index, index_number_formats).items():
         if number_format is not None:
             formats[position] = _excel_format(resolver, number_format)
     return formats
@@ -224,7 +212,7 @@ def _strip_timezones(index: pd.Index) -> pd.Index:
 
     if not isinstance(index, pd.MultiIndex):
         return strip(index)
-    levels = [index.get_level_values(level) for level in range(index.nlevels)]
+    levels = [level_values(index, position) for position in range(index.nlevels)]
     if not any(isinstance(level.dtype, pd.DatetimeTZDtype) for level in levels):
         return index
     return pd.MultiIndex.from_arrays([strip(level) for level in levels], names=index.names)

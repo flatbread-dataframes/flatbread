@@ -5,29 +5,11 @@ from typing import Any
 
 import pandas as pd
 
-from flatbread import DEFAULTS
+from flatbread import DEFAULTS, levels
 from flatbread.types import Axis, Level
 
 
 # region resolvers
-def resolve_level(
-    index: pd.Index,
-    level: Level,
-) -> int:
-    """Resolve level specification to list of integer levels."""
-    if isinstance(level, str):
-        try:
-            resolved = index.names.index(level)
-        except ValueError:
-            raise ValueError(f"Level name '{level}' not found in index names")
-    else:
-        if level >= index.nlevels or level < -index.nlevels:
-            raise IndexError(f"Level {level} out of range for index with {index.nlevels} levels")
-        resolved = level if level >= 0 else index.nlevels + level
-
-    return resolved
-
-
 def resolve_axis(axis: Axis) -> int:
     """
     Resolve axis parameter to integer.
@@ -113,12 +95,10 @@ def sort_aggregates(
     if labels is None:
         return data
 
-    if level is None:
-        resolved_level = None
-    elif isinstance(level, list):
-        resolved_level = [resolve_level(data.index, lv) for lv in level]
-    else:
-        resolved_level = resolve_level(data.index, level)
+    if level is not None:
+        # check the levels on the axis being sorted; pandas gets them as given
+        sorted_axis = data.columns if resolve_axis(axis) == 1 else data.index
+        levels.resolve_levels(sorted_axis, level)
 
     def create_sort_index(idx: pd.Index) -> pd.Index:
         label_score = len(idx) if aggregates_last else -1
@@ -131,7 +111,7 @@ def sort_aggregates(
 
     return data.sort_index(
         axis = axis, # type: ignore
-        level = resolved_level,
+        level = level,
         sort_remaining = sort_remaining,
         key = create_sort_index,
     )
@@ -271,7 +251,7 @@ def reindex_by_levels(
     result = df_target.copy()
     for level in range(max_levels):
         result = result.reindex(
-            ref_labels.get_level_values(level).unique(),
+            levels.level_values(ref_labels, level).unique(),
             axis = axis,
             level = level,
         )
@@ -553,11 +533,11 @@ def _merge_index_levels(
     if not isinstance(index, pd.MultiIndex):
         raise ValueError("Cannot merge levels on an index with a single level.")
 
-    a = resolve_level(index, level_a)
-    b = resolve_level(index, level_b)
+    a = levels.resolve_level(index, level_a)
+    b = levels.resolve_level(index, level_b)
 
-    values_a = index.get_level_values(a)
-    values_b = index.get_level_values(b)
+    values_a = levels.level_values(index, a)
+    values_b = levels.level_values(index, b)
 
     duped_a, duped_b = _grouped_duplicated(index, a, b)
     merged = values_b.where(duped_a & ~duped_b, values_a)
@@ -568,7 +548,7 @@ def _merge_index_levels(
     for i in range(index.nlevels):
         if i == b:
             continue
-        arrays.append(merged if i == a else index.get_level_values(i))
+        arrays.append(merged if i == a else levels.level_values(index, i))
         names.append(index.names[i])
 
     if len(arrays) == 1:
@@ -601,8 +581,8 @@ def _grouped_duplicated(
     """
     other_levels = [i for i in range(index.nlevels) if i not in (a, b)]
 
-    values_a = index.get_level_values(a)
-    values_b = index.get_level_values(b)
+    values_a = levels.level_values(index, a)
+    values_b = levels.level_values(index, b)
 
     if not other_levels:
         return (
@@ -611,7 +591,7 @@ def _grouped_duplicated(
         )
 
     group = pd.MultiIndex.from_arrays(
-        [index.get_level_values(i) for i in other_levels]
+        [levels.level_values(index, i) for i in other_levels]
     )
     tmp = pd.DataFrame({'group': group, 'a': values_a, 'b': values_b})
     duped_a = tmp.groupby('group')['a'].transform(lambda s: s.duplicated(keep=False))

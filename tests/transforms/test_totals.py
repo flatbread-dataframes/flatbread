@@ -142,6 +142,14 @@ class TestTotalsAdd_DataFrameMultiIndex(unittest.TestCase):
         comparison = left.eq(right).all(axis=None)
         self.assertTrue(comparison)
 
+    def test_negative_level(self):
+        for negative, positive in [(-3, 0), (-2, 1)]:
+            with self.subTest(level=negative):
+                self.assertTrue(
+                    totals.add_subtotals(self.df, level=negative, skip_single_rows=False)
+                    .equals(totals.add_subtotals(self.df, level=positive, skip_single_rows=False))
+                )
+
     def test_add_multiple_levels(self):
         result = totals.add_subtotals(self.df, level=[0, 1], skip_single_rows=False)
         level0 = self.df.groupby(level=0).sum()

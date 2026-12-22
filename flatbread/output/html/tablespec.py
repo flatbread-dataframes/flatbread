@@ -5,6 +5,7 @@ from typing import Any
 import pandas as pd
 
 import flatbread.output.formats as formats
+from flatbread.levels import level_values
 from flatbread.output.formats import ColumnFormat, FormatResolver, FormatSpec
 
 
@@ -76,8 +77,8 @@ class TableSpecBuilder:
         index = self._data.index
         mappings = self._format_resolver.dtype_mappings
         return [
-            formats.simple_dtype(index.get_level_values(level).dtype, mappings)
-            for level in range(index.nlevels)
+            formats.simple_dtype(level_values(index, position).dtype, mappings)
+            for position in range(index.nlevels)
         ]
 
     def set_format(self, key: Any, format_spec: ColumnFormat) -> None:

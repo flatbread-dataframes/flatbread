@@ -3,6 +3,7 @@ from typing import Any, Callable
 
 import pandas as pd
 from flatbread import DEFAULTS
+from flatbread.levels import level_values, resolve_level
 
 
 ColumnFormat = str | dict[str, Any]
@@ -225,7 +226,7 @@ def expand_index_format(
     data : pd.DataFrame | pd.Series
         Data the index belongs to.
     level : int | Hashable
-        Level name or position (see ``index_level_position``).
+        Level name or position (see ``flatbread.levels.resolve_level``).
     format_spec : str | dict | None
         A format name from the config, or an options dict (returned as is).
 
@@ -238,65 +239,18 @@ def expand_index_format(
     Raises
     ------
     KeyError, IndexError, ValueError
-        See ``index_level_position`` and ``expand_format``.
+        See ``flatbread.levels.resolve_level`` and ``expand_format``.
     """
     data = _as_frame(data)
-    position = index_level_position(data.index, level)
+    position = resolve_level(data.index, level)
     if not isinstance(format_spec, str):
         return position, format_spec
 
     resolver = FormatResolver(data)
     dtype = simple_dtype(
-        data.index.get_level_values(position).dtype, resolver.dtype_mappings
+        level_values(data.index, position).dtype, resolver.dtype_mappings
     ) or "str"
     return position, _expand_named(resolver, format_spec, f"index level {level!r}", dtype)
-
-
-def index_level_position(index: pd.Index, level: int | Hashable) -> int:
-    """
-    Position of an index level, given its name or position.
-
-    A name is looked up first, as in pandas: on an index with a level
-    named 1, ``level=1`` refers to that level. None refers to the
-    unnamed level, if there is exactly one.
-
-    Parameters
-    ----------
-    index : pd.Index
-        The index to look in.
-    level : int | Hashable
-        Level name, or position (negative counts from the end).
-
-    Returns
-    -------
-    int
-        Position of the level, from 0.
-
-    Raises
-    ------
-    ValueError
-        If several levels have this name.
-    IndexError
-        If an int position is out of range.
-    KeyError
-        If ``level`` is neither a name nor an int.
-    """
-    names = list(index.names)
-    matches = [position for position, name in enumerate(names) if name == level]
-    if len(matches) > 1:
-        raise ValueError(
-            f"{len(matches)} index levels are named {level!r}: "
-            "refer to the level by position"
-        )
-    if matches:
-        return matches[0]
-    if isinstance(level, int) and not isinstance(level, bool):
-        if -index.nlevels <= level < index.nlevels:
-            return level % index.nlevels
-        raise IndexError(
-            f"Index has {index.nlevels} level(s), got position {level}"
-        )
-    raise KeyError(f"{level!r} is not an index level name.")
 
 
 def _expand_named(
@@ -487,7 +441,7 @@ def _key_dtype(data: pd.DataFrame, key: Any, dtype_mappings: dict) -> str:
         dtype = data[key].dtype
     elif key in (data.index.names or []):
         level = data.index.names.index(key)
-        dtype = data.index.get_level_values(level).dtype
+        dtype = level_values(data.index, level).dtype
     else:
         raise KeyError(f"'{key}' not found in columns or index level names.")
     return simple_dtype(dtype, dtype_mappings) or "str"

@@ -8,7 +8,6 @@ from flatbread.output.formats import (
     expand_format,
     expand_formats,
     expand_index_format,
-    index_level_position,
     is_pattern_match,
     resolve_html_formats,
     simple_dtype,
@@ -134,36 +133,6 @@ class TestExpandIndexFormat(unittest.TestCase):
     def test_preset_wrong_dtype(self):
         with self.assertRaises(ValueError):
             expand_index_format(make_df(), 0, "currency_eur")
-
-
-class TestIndexLevelPosition(unittest.TestCase):
-    def setUp(self):
-        self.index = pd.MultiIndex.from_tuples([("a", 1, 2)], names=[None, "b", 0])
-
-    def test_position(self):
-        self.assertEqual(index_level_position(self.index, 1), 1)
-
-    def test_negative_position(self):
-        self.assertEqual(index_level_position(self.index, -2), 1)
-
-    def test_name_before_position(self):
-        self.assertEqual(index_level_position(self.index, 0), 2)
-
-    def test_none(self):
-        self.assertEqual(index_level_position(self.index, None), 0)
-
-    def test_shared_name(self):
-        index = pd.MultiIndex.from_tuples([("a", "b")], names=[None, None])
-        with self.assertRaises(ValueError):
-            index_level_position(index, None)
-
-    def test_out_of_range(self):
-        with self.assertRaises(IndexError):
-            index_level_position(self.index, 5)
-
-    def test_unknown_name(self):
-        with self.assertRaises(KeyError):
-            index_level_position(self.index, "nope")
 
 
 # region simple_dtype

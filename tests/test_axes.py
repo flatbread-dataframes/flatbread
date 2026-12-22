@@ -35,42 +35,6 @@ class TestResolveAxis(unittest.TestCase):
         self.assertRaises(ValueError, axes.resolve_axis, 'squid')
 
 
-# region resolve_level
-class TestResolveLevel(unittest.TestCase):
-    def setUp(self):
-        self.index = pd.MultiIndex.from_tuples(
-            [('A', 'x'), ('A', 'y'), ('B', 'x')],
-            names=['L0', 'L1'],
-        )
-
-    def test_positive_int(self):
-        self.assertEqual(axes.resolve_level(self.index, 0), 0)
-
-    def test_positive_int_last(self):
-        self.assertEqual(axes.resolve_level(self.index, 1), 1)
-
-    def test_negative_int(self):
-        self.assertEqual(axes.resolve_level(self.index, -1), 1)
-
-    def test_negative_int_first(self):
-        self.assertEqual(axes.resolve_level(self.index, -2), 0)
-
-    def test_by_name(self):
-        self.assertEqual(axes.resolve_level(self.index, 'L0'), 0)
-
-    def test_by_name_last(self):
-        self.assertEqual(axes.resolve_level(self.index, 'L1'), 1)
-
-    def test_out_of_range_raises(self):
-        self.assertRaises(IndexError, axes.resolve_level, self.index, 3)
-
-    def test_negative_out_of_range_raises(self):
-        self.assertRaises(IndexError, axes.resolve_level, self.index, -3)
-
-    def test_nonexistent_name_raises(self):
-        self.assertRaises(ValueError, axes.resolve_level, self.index, 'squid')
-
-
 # region add_value_to_key
 class TestAddValueToKey(unittest.TestCase):
     def test_insert_at_start(self):
@@ -309,6 +273,23 @@ class TestSortAggregates(unittest.TestCase):
     def test_no_labels_is_noop(self):
         result = axes.sort_aggregates(self.df, labels=None)
         self.assertEqual(list(result.index), list(self.df.index))
+
+    def test_level_on_columns(self):
+        # the level is looked up on the columns, not on the index
+        columns = pd.MultiIndex.from_tuples(
+            [('A', 'Totals'), ('A', 'x'), ('B', 'Totals'), ('B', 'y')],
+            names=['C0', 'C1'],
+        )
+        df = pd.DataFrame([[1, 2, 3, 4]], columns=columns)
+        for level in ['C1', 1, -1]:
+            with self.subTest(level=level):
+                result = axes.sort_aggregates(df, axis=1, level=level, labels=['Totals'])
+                expected = axes.sort_aggregates(df.T, level=level, labels=['Totals'])
+                self.assertEqual(list(result.columns), list(expected.index))
+
+    def test_unknown_level_raises(self):
+        with self.assertRaises(KeyError):
+            axes.sort_aggregates(self.df, level='nope', labels=['Totals'])
 
 
 if __name__ == '__main__':

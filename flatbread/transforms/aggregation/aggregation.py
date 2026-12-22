@@ -8,6 +8,7 @@ import pandas as pd
 
 import flatbread.transforms.chaining as chaining
 import flatbread.tooling as tooling
+from flatbread.levels import resolve_levels
 from flatbread.types import Axis, Level
 
 
@@ -29,13 +30,6 @@ def get_label(label, aggfunc):
     if hasattr(aggfunc, '__name__') and aggfunc.__name__ != '<lambda>':
         return aggfunc.__name__
     return 'aggregation'
-
-
-def get_levels(levels, names):
-    find_level = lambda lvl: lvl if isinstance(lvl, int) else names.index(lvl)
-    if isinstance(levels, (int, str)):
-        return [find_level(levels)]
-    return [find_level(level) for level in levels]
 
 
 def create_agg_row(
@@ -269,9 +263,8 @@ def _build_subagg(
     _fill = '',
 ):
     saved_attrs = data.attrs
-    names = data.index.names
     label = get_label(label, aggfunc)
-    levels = get_levels(level, names)
+    levels = resolve_levels(data.index, level)
 
     # checks
     msg = 'Flatbread cannot perform subaggregation if axis is not MultiIndex'
