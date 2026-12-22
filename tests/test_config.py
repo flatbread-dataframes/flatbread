@@ -45,6 +45,24 @@ class TestConfigServiceLayers(unittest.TestCase):
         self.assertEqual(service["label"], "Totals")
         self.assertEqual(service.sources, [str(self.defaults_path)])
 
+    def test_read_files_false_skips_user_and_project(self):
+        self.write(self.home / FILENAME, {"label": "User"})
+        self.write(self.project / FILENAME, {"label": "Project"})
+        service = ConfigService(FILENAME, self.defaults_path, read_files=False)
+        self.assertEqual(service["label"], "Totals")
+        self.assertEqual(service.sources, [str(self.defaults_path)])
+
+    def test_setting_read_files_rereads(self):
+        self.write(self.project / FILENAME, {"label": "Project"})
+        service = self.make_service()
+        service.update_runtime({"nested": {"a": 10}})
+        self.assertEqual(service["label"], "Project")
+        service.read_files = False
+        self.assertEqual(service["label"], "Totals")
+        self.assertEqual(service["nested"], {"a": 10, "b": 2})
+        service.read_files = True
+        self.assertEqual(service["label"], "Project")
+
     def test_files_merge_in_order(self):
         self.write(self.home / FILENAME, {"label": "User", "nested": {"a": 10}})
         self.write(self.project / FILENAME, {"label": "Project"})

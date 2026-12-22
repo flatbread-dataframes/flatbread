@@ -85,6 +85,9 @@ print(DEFAULTS)
 followed by `"runtime"` when there are runtime overrides.
 `DEFAULTS.reload()` rereads the files on next access, for example after
 editing `.flatbread.json` during a session. Runtime overrides are kept.
+Setting `DEFAULTS.read_files = False` skips the user and project config
+files, so only the package defaults and runtime overrides apply; the
+test suite does this, so its results do not depend on your own config.
 
 ## Config reference
 

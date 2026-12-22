@@ -16,6 +16,7 @@ class ConfigService:
 
     The files are read on first access. The runtime layer is kept apart and
     merged on every read, so ``reload`` rereads the files without losing it.
+    With ``read_files`` False, layers 2 and 3 are skipped.
 
     Parameters
     ----------
@@ -25,12 +26,21 @@ class ConfigService:
         Path to the package defaults file.
     max_levels : int, default 5
         Maximum number of parent directories searched for the project config.
+    read_files : bool, default True
+        Read the user and project config files.
     """
 
-    def __init__(self, filename: str, defaults_path: Path, max_levels: int = 5):
+    def __init__(
+        self,
+        filename: str,
+        defaults_path: Path,
+        max_levels: int = 5,
+        read_files: bool = True,
+    ):
         self._filename = filename
         self._defaults_path = Path(defaults_path)
         self._max_levels = max_levels
+        self._read_files = read_files
         self._loaded: dict[str, Any] | None = None
         self._runtime: dict[str, Any] = {}
         self._sources: list[str] = []
@@ -61,6 +71,17 @@ class ConfigService:
         self._ensure_loaded()
         return self._sources + (["runtime"] if self._runtime else [])
 
+    @property
+    def read_files(self) -> bool:
+        """Whether the user and project config files are read."""
+        return self._read_files
+
+    @read_files.setter
+    def read_files(self, value: bool) -> None:
+        # the files take effect on the next access, as with reload
+        self._read_files = value
+        self.reload()
+
     def reload(self) -> None:
         """Reread the files on next access. Runtime updates are kept."""
         self._loaded = None
@@ -79,6 +100,9 @@ class ConfigService:
 
         config = json.loads(self._defaults_path.read_text())
         self._sources.append(str(self._defaults_path))
+        if not self._read_files:
+            self._loaded = config
+            return
 
         user_path = Path.home() / self._filename
         if user_path.is_file():
